@@ -1,20 +1,4 @@
-# ============================================================
-# extract_landmarks.py   (new project: sign recognition, ASL Citizen)
-#
-# What it does (safe to stop and re-run - it skips finished videos):
-#   1. Picks only the videos of our 46 signs from the ASL Citizen CSVs
-#   2. Extracts just those videos from ASL_Citizen.zip
-#   3. Runs MediaPipe (hands + pose + face blendshapes) on each video
-#   4. Saves one small .npz per video + data/manifest.csv
-#
-# Colab usage:
-#   !pip install -q mediapipe opencv-python
-#   !python extract_landmarks.py --limit 5     # quick test first!
-#   !python extract_landmarks.py               # then the full run
-#
-# Raw landmarks are saved on purpose. Normalization is done later,
-# in the training step, so we can change it without re-running MediaPipe.
-# ============================================================
+
 import argparse
 import multiprocessing as mp_proc
 import os
