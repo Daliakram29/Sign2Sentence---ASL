@@ -1,21 +1,4 @@
-# ============================================================
-# train_v2.py  -  the "accuracy pass"
-#
-# Ideas tested (each can be switched on/off):
-#   --mirror      mirrored copies of the training videos (left<->right swap)
-#   --strong-aug  time warping, small shifts/scaling, simulated missed hands
-#   --seeds K     train K models and average them (ensemble)
-#   --trainval    final model: train on train+val (no epoch selection)
-#
-# STEP 1  (about 20-40 min on a laptop CPU): compare the ideas fairly
-#     python train_v2.py --ablation
-# STEP 2  (final model): use the best settings, e.g.
-#     python train_v2.py --mirror --strong-aug --seeds 5 --trainval --out recognizer_v2.pt
-#
-# Needs: data/manifest.csv and data/landmarks/*.npz (from data_backup.zip),
-#        train_recognizer.py and recognizer_net.py in the same folder.
-# Nothing is tuned on the TEST split; test is only used to report results.
-# ============================================================
+
 import argparse
 import os
 import time
