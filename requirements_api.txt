@@ -1,0 +1,10 @@
+fastapi
+uvicorn[standard]
+python-multipart
+mediapipe
+opencv-python
+numpy
+pandas
+requests
+torch
+gTTS
