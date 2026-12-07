@@ -1,24 +1,4 @@
-# ============================================================
-# live_demo.py  -  webcam -> sign -> sentence -> voice
-#
-# Files needed in the same folder:
-#   recognizer.pt, train_recognizer.py, extract_landmarks.py, sentence_and_voice.py
-# Install:  pip install mediapipe opencv-python torch numpy pandas requests gTTS
-#
-# STEP 1 (no webcam needed) - check the model works in this pipeline:
-#   python live_demo.py --selftest 100        (needs data/manifest.csv + data/landmarks)
-# STEP 2 - live:
-#   python live_demo.py
-#
-# Keys in the live window:
-#   SPACE      start recording a sign / press again to stop and recognize it
-#   1 2 3      replace the last sign with the 2nd / 3rd best guess
-#   BACKSPACE  delete last sign        C  clear all
-#   ENTER      make the sentence and speak it        Q or ESC  quit
-#
-# If signs are recognized badly, try:  python live_demo.py --mirror
-# (the training videos may be mirrored relative to your webcam)
-# ============================================================
+
 import argparse
 import os
 import subprocess
