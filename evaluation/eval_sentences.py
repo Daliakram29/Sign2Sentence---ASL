@@ -1,19 +1,4 @@
-# ============================================================
-# eval_sentences.py - does language-model context improve whole sentences?
-#
-#   py eval_sentences.py --model recognizer_150_final.pt --manifest data/manifest_150.csv --reps 5
-#   py eval_sentences.py ... --no-llm          (only the recognizer, no key needed, no cost)
-#
-# How the test works (no webcam needed):
-#   * It takes target messages (one per line in sentences.txt, signs separated by spaces).
-#   * For every sign it picks a RANDOM TEST video (a signer never seen in training) and runs the
-#     real recognizer on it, exactly as the web demo does.
-#   * It compares:  (A) the recognizer's first guesses
-#                   (B) the language model choosing among the top-3 guesses using sentence context
-#   * Result: how many signs and how many whole messages are right with and without context.
-# The language-model replies are cached in llm_cache.json, so re-running costs nothing.
-# Needs data/landmarks and the manifest (from data_150.zip), the model file, and for (B) an LLM key.
-# ============================================================
+
 import argparse
 import json
 import os
