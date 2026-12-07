@@ -1,17 +1,4 @@
-# ============================================================
-# api_server.py - the Sign2Sentence web service
-#
-#   py -m pip install -r requirements_api.txt
-#   py -m uvicorn api_server:app --port 8000
-#   then open  http://localhost:8000
-#
-# One process serves BOTH the web page (folder "web") and the API:
-#   GET  /health     -> is the model loaded, which signs it knows
-#   POST /translate  -> upload a video (form field "file") -> signs + sentence
-#   POST /speak      -> {"text": "..."} -> mp3 of the spoken sentence
-# Settings (environment variables): MODEL_PATH (default recognizer_v2.pt), MAX_MB (default 50),
-#   USE_ELEVENLABS=1 to use the ElevenLabs voice from keys.txt (default: free gTTS voice)
-# ============================================================
+
 import asyncio
 import os
 import tempfile
