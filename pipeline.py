@@ -1,14 +1,4 @@
-# ============================================================
-# pipeline.py - an uploaded video  ->  signs  ->  English sentence
-#
-# Used by api_server.py (the web demo). Steps:
-#   1. MediaPipe tracks hands + body on every frame of the video
-#   2. The video is cut into signs wherever the hands go down / out of view
-#   3. The recognizer classifies each piece (top-5 guesses)
-#   4. The sentence builder turns the signs into an English sentence
-# Needs recognizer.pt (or MODEL_PATH), live_demo.py, train_recognizer.py,
-# extract_landmarks.py and sentence_and_voice.py in the same folder.
-# ============================================================
+
 import time
 
 import numpy as np
@@ -17,7 +7,6 @@ MAX_SECONDS = 40          # longer videos are rejected (protects a small server)
 MAX_SIDE = 640            # frames are shrunk to this size before tracking (faster)
 
 
-# ------------------------------------------------------------ cutting a video into signs
 def find_signs(times, left, right, rest_y=0.85, hold=0.7, min_active=0.3, pad=0.3, max_len=8.0):
     """Return a list of (first_frame, last_frame) pieces, one per sign.
 
@@ -65,7 +54,6 @@ def find_signs(times, left, right, rest_y=0.85, hold=0.7, min_active=0.3, pad=0.
     return pieces
 
 
-# ------------------------------------------------------------ tracking
 def track_video(path):
     """Run MediaPipe on every frame. Returns a dict of arrays plus the time of each frame (seconds)."""
     import cv2
@@ -114,7 +102,6 @@ def track_video(path):
     return {"left": np.stack(L), "right": np.stack(R), "pose": np.stack(P), "times": np.array(T)}
 
 
-# ------------------------------------------------------------ the whole thing
 def translate_video(path, net, bundle, sentence_fn=None):
     import live_demo as ld
     t0 = time.time()
