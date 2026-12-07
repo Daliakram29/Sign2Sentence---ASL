@@ -1,18 +1,4 @@
-# ============================================================
-# train_recognizer.py   (new project: sign recognition, ASL Citizen)
-#
-# Run AFTER extract_landmarks.py has finished (it needs data/manifest.csv):
-#   !python train_recognizer.py
-#
-# Steps:
-#   1. Turn raw MediaPipe landmarks into normalized features
-#      (centered on the shoulders, scaled by shoulder width, hand shape
-#       relative to the wrist) and cache them in data/features.npz
-#   2. Train a small Conv + BiGRU classifier on the train split
-#   3. Pick the best epoch on the val split
-#   4. Report accuracy ONCE on the test split (different signers!)
-#   5. Save recognizer.pt (model + labels + normalization stats)
-# ============================================================
+
 import argparse
 import os
 import time
