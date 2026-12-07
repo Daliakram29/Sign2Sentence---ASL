@@ -1,15 +1,3 @@
-# ============================================================
-# build_vocab.py - picks bigger vocabularies automatically
-#
-#   pip install wordfreq
-#   python build_vocab.py --sizes 150 300 500
-#
-# Needs ASL_Citizen/splits/{train,val,test}.csv (fetch_videos.py downloads them).
-# Rule: the 46 signs you already use are always included; then the MOST COMMON
-# English words that exist as signs (>= 25 videos, >= 10 training videos) are added.
-# Tiers are nested (150 inside 300 inside 500), so each step reuses the earlier extraction.
-# Output: vocab_150.csv, vocab_300.csv, ... and vocab_all_candidates.csv
-# ============================================================
 import argparse
 import re
 
