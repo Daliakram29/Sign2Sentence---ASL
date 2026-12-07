@@ -1,14 +1,3 @@
-# ============================================================
-# fetch_videos.py  -  download ONLY our ~1,628 videos (about 1 GB)
-# instead of the whole 43 GB ASL_Citizen.zip.
-#
-#   pip install remotezip
-#   python fetch_videos.py
-#
-# Needs extract_landmarks.py in the same folder. Safe to re-run:
-# files that already exist are skipped.
-# If a local ASL_Citizen.zip exists, it is used instead of the internet.
-# ============================================================
 import os
 import sys
 import time
