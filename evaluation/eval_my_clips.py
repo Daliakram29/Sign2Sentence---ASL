@@ -1,14 +1,4 @@
-# ============================================================
-# eval_my_clips.py - tests the recognizer on YOUR recorded clips
-#
-# Clips come from:  python live_demo.py --collect HELLO   (-> my_clips/HELLO/clip_01.mp4 ...)
-# Run:              python eval_my_clips.py
-#
-# Every clip is processed at full frame rate, twice:
-#   normal  = the camera picture as it is
-#   flipped = picture mirrored left-right (what --mirror does)
-# and the results are compared, so we can see objectively what helps.
-# ============================================================
+
 import glob
 import os
 import sys
