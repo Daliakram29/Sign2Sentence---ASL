@@ -1,19 +1,4 @@
-# ============================================================
-# live_auto.py  -  HANDS-FREE demo: no SPACE key while signing
-#
-#   python live_auto.py --model recognizer_v2.pt
-#
-# How it works
-#   * Start with your hands DOWN, out of the camera picture (in your lap).
-#   * Raise your hands and sign  -> it starts recording by itself.
-#   * Lower your hands out of view for ~0.7 s -> the sign is recognized
-#     (in the background) and added to the sentence. Then sign the next one.
-#   * Keys (only for corrections):  1 2 3 = pick another guess for the last sign,
-#     BACKSPACE = delete last sign, C = clear, ENTER = speak, ESC = quit.
-#   * Optional:  --auto-speak 3   speaks the sentence by itself after 3 s of rest.
-#
-# Needs the same folder as live_demo.py (it reuses its functions).
-# ============================================================
+
 import argparse
 import queue
 import threading
