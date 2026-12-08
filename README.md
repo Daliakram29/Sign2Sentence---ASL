@@ -36,7 +36,7 @@ Speech output + web interface
 - Experimental segmentation, sentence formation, and audio output.
 - Exploring live webcam integration and continuous-sign handling.
 
-**Evaluation note:** The project's reported **84.0% top-1 test accuracy** is for a held-out **isolated-sign classification** test set. It is **not** end-to-end sentence translation accuracy. Add a reproducible evaluation protocol, split details, and confusion matrix to [`docs/results.md`](docs/results.md) before presenting it as independently verifiable.
+**Evaluation note:** The project's reported **84.0% top-1 test accuracy** is for a held-out **isolated-sign classification** test set. It is **not** end-to-end sentence translation accuracy. 
 
 ## Technologies
 
