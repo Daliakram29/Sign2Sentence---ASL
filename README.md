@@ -42,31 +42,6 @@ Speech output + web interface
 
 Python · PyTorch · MediaPipe · NumPy · Computer Vision · CNN · Bi-GRU · Web frontend / API
 
-## Repository contents
-
-This starter contains documentation and repository setup files only. **Model training, inference, API, and web application source files must be copied from the working project and tested after reorganizing.** Do not treat the directory outline below as evidence that the code is included yet.
-
-Suggested structure:
-
-```text
-src/data/         landmark extraction
-src/models/       training and model definitions
-src/inference/    prediction, segmentation, sentence and speech
-src/api/          backend endpoints
-web/              browser demo
-assets/screenshots/   UI/demo media
- docs/            methodology, limitations, evaluation
-```
-
-## Reproducing the work
-
-Reproduction instructions will be added when the project's exact dependencies, model artifacts, preprocessing parameters, vocabulary mapping, and training split are published. There is **no verified installation or one-command demo** in this starter repository.
-
-## Data and attribution
-
-The current isolated-sign work uses a selected ASL vocabulary and videos prepared for training. Document the exact dataset source(s), version(s), access links, licenses, and train/validation/test split in [`docs/methodology.md`](docs/methodology.md) before publishing a reproducibility claim. Do not upload dataset videos unless their licenses expressly permit redistribution.
-
-The earlier sentence-level exploration used **How2Sign**; it is a separate experimental stage and is not the training pipeline described by this repository.
 
 ## Limitations and next steps
 
