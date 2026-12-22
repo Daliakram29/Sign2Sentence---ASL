@@ -1,16 +1,40 @@
 "use strict";
 
-const byId = (id) => document.getElementById(id);
-const ui = Object.fromEntries([
-  "help", "guide", "upload-mode", "record-mode", "file", "stage", "placeholder",
-  "stage-icon", "stage-title", "stage-note", "source-action", "preview",
-  "recording", "elapsed", "replace", "capture", "cancel-camera", "status",
-  "translate", "error", "results-title", "empty-result", "result-content",
-  "signs", "sentence", "copy", "speak", "reset", "feedback",
-  "mode-badge", "sample-note", "guide-note", "hint", "vocab", "vocab-list",
-  "caption", "replay", "download", "auto-speak",
-].map((id) => [id, byId(id)]));
+const IDS = [
+  "help", "guide", "guide-note", "badge", "tab-upload", "tab-record", "file", "stage", "placeholder",
+  "icon-upload", "icon-record", "stage-title", "stage-note", "stage-action", "stage-limits", "preview",
+  "caption", "recording", "elapsed", "replace", "capture", "cancel-camera", "status", "hint", "error",
+  "translate", "translate-label", "result", "result-title", "note", "signs", "sentence", "speak", "replay",
+  "copy", "auto-speak", "save", "share", "share-menu", "share-copy", "share-whatsapp", "share-x", "share-mail",
+  "feedback", "sign-search", "sign-count", "sign-list", "sign-dialog", "sd-title", "sd-body", "sd-link",
+  "sd-practice", "practice", "practice-word", "practice-stop",
+  "feedback-box", "fb-yes", "fb-no", "fb-thanks", "frame-guide", "camera-guide-btn", "camera-guide",
+];
+const ui = Object.fromEntries(IDS.map((id) => [id, document.getElementById(id)]));
 
+const MAX_MB = 50;
+// The page never shows a made-up sentence. Open it with ?demo=1 only to show the design without a server.
+const DEMO_ALLOWED = typeof location !== "undefined" && /[?&]demo=1/.test(location.search);
+const PRACTICE_VIDEOS = Object.freeze({
+  "AGAIN": "wTNv94AY-yE",
+  "AFTER": "X0W7ZFTXwn0",
+  "WANT": "ifbmOd7nD0M",
+  "WATER": "-SdOfxGhb0A",
+  "ME": "rodvaxeE55U",
+  "HELLO": "FVjpLa8GqeM",
+  "YES": "0usayvOXzHo",
+  "NO": "QJXKaOSyl4o",
+  "PLEASE": "rnb9FxPO7is",
+  "NEED": "Eo-vEE1gFxM",
+  "MORE": "nJwr-yWRdNQ",
+  "THANK-YOU": "2W0BDFUjsG0",
+  "EAT": "OmylSinUxns",
+  "FRIEND": "6RRmIyhkMx0",
+  "WHAT": "1udGGPLkA-Q"
+});
+const API_CANDIDATES = ["", "http://localhost:8000"]; // this server, or the local Sign2Sentence server
+
+// ---------------------------------------------------------------- state
 let mode = "upload";
 let clip = null;
 let previewUrl = "";
@@ -21,28 +45,48 @@ let cameraPending = false;
 let previewPending = false;
 let translating = false;
 let revision = 0;
-let utterance = null;
-let timeline = null;   // when each sign was made, and the sentence (drives the captions)
-let voiceBlob = null;  // the spoken sentence (mp3 from the server)
+
+let liveModel = false;
+let API_URL = "";
+let allSigns = [];
+let modelName = "";
+let signInfo = {};          // sign -> { acc, top3, n } from the per-word test
+let practiceTarget = "";
+
+let detections = [];        // [{ sign, first, alternatives, start, end }]
+let sentenceText = "";
+let timeline = null;        // when each sign was made, and the sentence (drives captions)
+let voiceBlob = null;
 let voiceUrl = "";
 let voiceAudio = null;
+let utterance = null;
 let replayFrame = 0;
-let exporting = false;
+let renderedBlob = null;    // the captioned video, prepared in the background
+let renderToken = 0;
+let renderPromise = null;
+let altMenu = null;
 
-// The page talks to the Sign2Sentence server (api_server.py). If the server is not reachable,
-// the page stays in Demo Mode and returns a sample sentence, exactly as before.
-let API_URL = ""; // found automatically by checkServer()
-const API_CANDIDATES = ["", "http://localhost:8000"]; // this server, or the local Sign2Sentence server
-let liveModel = false;
-let serverNote = "";
+const displayName = (sign) => sign.charAt(0) + sign.slice(1).toLowerCase();
 
+function h(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// ---------------------------------------------------------------- talking to the server
 async function demoTranslate() {
   await new Promise((resolve) => setTimeout(resolve, 550));
   return { signs: ["HELLO", "NICE", "MEET", "YOU"], sentence: "Hello, it’s nice to meet you." };
 }
 
 async function translateClip(video) {
-  if (!liveModel) return demoTranslate();
+  if (!liveModel) {
+    if (DEMO_ALLOWED) return demoTranslate();
+    throw new Error("The Sign2Sentence server is not connected, so nothing can be translated. " +
+      "Start the server (double-click start_demo.bat), then reload this page.");
+  }
   const form = new FormData();
   form.append("file", video, video.name || (String(video.type).includes("mp4") ? "clip.mp4" : "clip.webm"));
   let response;
@@ -63,9 +107,23 @@ async function translateClip(video) {
   return result;
 }
 
+async function composeSentence(signs) {
+  if (liveModel) {
+    try {
+      const response = await fetch(API_URL + "/compose", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signs }),
+      });
+      if (response.ok) return await response.json();
+    } catch { /* fall back below */ }
+  }
+  return { sentence: signs.map(displayName).join(" ") + ".", method: "join" };
+}
+
 async function checkServer() {
   liveModel = false;
-  serverNote = "";
+  let serverNote = "";
   for (const base of API_CANDIDATES) {
     try {
       const response = await fetch(base + "/health", { cache: "no-store" });
@@ -73,29 +131,302 @@ async function checkServer() {
       if (response.ok && info.status === "ok") {
         API_URL = base;
         liveModel = true;
-        if (info.signs?.length) {
-          ui["vocab-list"].textContent = info.signs.join(" · ");
-          ui.vocab.hidden = false;
-        }
+        allSigns = info.signs || [];
+        modelName = info.model || "";
+        signInfo = info.word_accuracy || {};
         break;
       }
-      if (response.ok && info.status === "no_model") serverNote = "server running, model file missing";
+      if (response.ok && info.status === "no_model") serverNote = "model file missing";
     } catch { /* not this address */ }
   }
-  ui["mode-badge"].textContent = liveModel ? "Live model" : (serverNote ? "Demo Mode · " + serverNote : "Demo Mode · server not connected");
+  if (!liveModel) {
+    allSigns = Object.keys(PRACTICE_VIDEOS);
+    signInfo = {};
+  }
+  ui.badge.textContent = liveModel
+    ? `Live model · ${allSigns.length} signs`
+    : (DEMO_ALLOWED ? "Demo Mode · " : "") + (serverNote ? "model file missing" : "server not connected");
+  ui.badge.title = liveModel ? "Model file: " + (modelName || "unknown") : "";
+  ui.badge.classList.toggle("live", liveModel);
   ui.hint.hidden = !liveModel;
   ui["guide-note"].textContent = liveModel
-    ? "The translation comes from the Sign2Sentence recognizer. It knows a limited vocabulary, listed under “Signs the model knows”."
-    : "Demo Mode uses a sample sentence for every video. Start the Sign2Sentence server and reload this page to use the real model.";
+    ? "Practice Signs shows a selection. Translation uses the full model vocabulary."
+    : "The Sign2Sentence server is not connected. Start it (double-click start_demo.bat) and reload this page.";
+  renderSignList();
 }
 
-// ---------- captions on the video, the spoken sentence, and the downloadable captioned video
-function makeTimeline(result) {
-  const items = result.details?.length
-    ? result.details.map((d) => ({ sign: d.sign, start: d.start, end: d.end }))
-    : result.signs.map((sign, i) => ({ sign, start: i * 0.8, end: i * 0.8 + 0.7 })); // Demo Mode has no real timing
+// ---------------------------------------------------------------- known signs, practice
+function tierOf(sign) {
+  const acc = signInfo[sign]?.acc;
+  if (acc === undefined) return "";
+  return acc >= 0.85 ? "good" : acc >= 0.6 ? "ok" : "hard";
+}
+
+function renderSignList() {
+  const query = ui["sign-search"].value.trim().toLowerCase();
+  const practice = Object.keys(PRACTICE_VIDEOS).sort().filter(sign => allSigns.includes(sign));
+  const items = practice.filter(sign => sign.toLowerCase().replace(/-/g, " ").includes(query.replace(/-/g, " ")) || (sign === "ME" && query === "i"));
+  ui["sign-count"].textContent = query ? `${items.length} of ${practice.length} signs` : `${practice.length} signs`;
+  ui["sign-list"].replaceChildren(...items.map((sign) => {
+    const li = h("li");
+    const button = h("button", "sign-item");
+    button.type = "button";
+    button.dataset.tier = tierOf(sign);
+    button.append(h("span", "avatar", sign.charAt(0)), h("span", "sign-name", displayName(sign)), h("span", "dot"));
+    button.addEventListener("click", () => openSign(sign));
+    li.append(button);
+    return li;
+  }));
+}
+
+function openSign(sign) {
+  const info = signInfo[sign];
+  const tier = tierOf(sign);
+  ui["sd-title"].textContent = displayName(sign);
+  ui["sd-body"].textContent = info
+    ? `Recognized correctly in ${Math.round(info.acc * 100)}% of ${info.n} test videos from signers the model had never seen.` +
+      (tier === "hard" ? " This sign is easier to confuse with look-alike signs." : "")
+    : "No accuracy information for this sign yet.";
+  ui["sd-link"].href = "https://www.youtube.com/watch?v=" + PRACTICE_VIDEOS[sign];
+  ui["sd-link"].textContent = `Watch ${displayName(sign)} on YouTube · Signs ↗`;
+  ui["sd-practice"].disabled = !liveModel;
+  ui["sd-practice"].onclick = () => {
+    startPractice(sign);
+    ui["sign-dialog"].close();
+  };
+  ui["sign-dialog"].showModal();
+}
+
+function startPractice(sign) {
+  practiceTarget = sign;
+  ui["practice-word"].textContent = displayName(sign);
+  ui.practice.hidden = false;
+}
+
+function stopPractice() {
+  practiceTarget = "";
+  ui.practice.hidden = true;
+}
+
+// ---------------------------------------------------------------- controls
+function showError(message = "") {
+  ui.error.textContent = message;
+  ui.error.hidden = !message;
+}
+
+function updateControls() {
+  const isRecording = recorder?.state === "recording";
+  ui.placeholder.hidden = Boolean(clip || stream);
+  ui.preview.hidden = !ui.placeholder.hidden;
+  ui.stage.classList.toggle("has-video", Boolean(clip || stream));
+  ui.recording.hidden = !isRecording;
+  ui.capture.hidden = !stream;
+  ui["cancel-camera"].hidden = !stream || Boolean(recorder);
+  ui.capture.disabled = Boolean(recorder) && !isRecording;
+  ui.capture.textContent = isRecording ? "Stop recording" : "Start recording";
+  ui.replace.hidden = !clip;
+  ui.replace.textContent = mode === "upload" ? "Replace video" : "Retake video";
+  ui["stage-action"].disabled = cameraPending;
+  ui.translate.disabled = !clip || previewPending || translating;
+  ui["translate-label"].textContent = translating ? "Translating…" : "Translate";
+  ui.preview.classList.toggle("mirrored", mode === "record" && Boolean(stream || clip)); // selfie view; display only
+  ui["frame-guide"].hidden = !(stream && !recorder);       // framing help while the camera is on, before recording
+  ui["camera-guide-btn"].hidden = mode !== "record";
+  ui.save.disabled = !timeline;
+  ui.share.disabled = !timeline;
+}
+
+function closeAltMenu() {
+  if (altMenu) altMenu.remove();
+  altMenu = null;
+}
+
+function clearResult() {
+  stopReplay();
+  invalidateRender();
+  detections = [];
+  sentenceText = "";
+  timeline = null;
+  if (voiceUrl) URL.revokeObjectURL(voiceUrl);
+  voiceUrl = "";
+  voiceBlob = null;
+  ui.caption.hidden = true;
+  ui.caption.textContent = "";
+  ui.result.hidden = true;
+  ui.signs.replaceChildren();
+  ui.sentence.textContent = "";
+  ui["share-menu"].hidden = true;
+  ui.feedback.textContent = "";
+  ui["feedback-box"].hidden = true;
+  ui["fb-thanks"].textContent = "";
+  closeAltMenu();
+}
+
+function releaseSource() {
+  revision += 1;
+  cameraPending = false;
+  previewPending = false;
+  translating = false;
+  if (recorder?.state === "recording") recorder.stop();
+  recorder = null;
+  clearInterval(timer);
+  timer = null;
+  stream?.getTracks().forEach((track) => track.stop());
+  stream = null;
+  ui.preview.pause();
+  ui.preview.srcObject = null;
+  ui.preview.removeAttribute("src");
+  ui.preview.load();
+  if (previewUrl) URL.revokeObjectURL(previewUrl);
+  previewUrl = "";
+  clip = null;
+  ui.file.value = "";
+  ui.status.textContent = "";
+  clearResult();
+  showError();
+}
+
+function selectMode(nextMode) {
+  releaseSource();
+  mode = nextMode;
+  const upload = mode === "upload";
+  ui["tab-upload"].setAttribute("aria-pressed", String(upload));
+  ui["tab-record"].setAttribute("aria-pressed", String(!upload));
+  ui["icon-upload"].hidden = !upload;
+  ui["icon-record"].hidden = upload;
+  ui["stage-title"].textContent = upload ? "Drag & drop your video here" : "Record with your camera";
+  ui["stage-note"].textContent = upload ? "or" : "Keep your hands and shoulders in the frame.";
+  ui["stage-action"].textContent = upload ? "click to browse" : "Enable camera";
+  ui["stage-limits"].textContent = upload
+    ? "MP4, MOV, WebM · max 50 MB · up to 40 seconds"
+    : "Sign one word, lower your hands, then sign the next. Up to 40 seconds.";
+  ui.stage.classList.remove("dragging");
+  updateControls();
+}
+
+function previewClip(video, label) {
+  releaseSource();
+  clip = video;
+  previewPending = true;
+  previewUrl = URL.createObjectURL(video);
+  ui.preview.muted = false;
+  ui.preview.controls = mode !== "record"; // a mirrored video would flip its own controls
+  ui.preview.src = previewUrl;
+  ui.status.textContent = label;
+  updateControls();
+  ui.preview.focus();
+}
+
+function acceptFile(file) {
+  if (!file) return;
+  const videoExtension = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)$/i;
+  if (!file.size || !(file.type.startsWith("video/") || videoExtension.test(file.name))) {
+    showError("Choose a video file with content, such as an MP4, MOV or WebM.");
+    return;
+  }
+  if (file.size > MAX_MB * 1024 * 1024) {
+    showError(`This video is larger than ${MAX_MB} MB. Please choose a shorter clip.`);
+    return;
+  }
+  previewClip(file, file.name);
+}
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    showError("Camera recording needs a supported browser on HTTPS or localhost. You can still upload a video.");
+    return;
+  }
+  releaseSource();
+  const request = revision;
+  cameraPending = true;
+  ui.status.textContent = "Waiting for camera permission…";
+  updateControls();
+  try {
+    const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    if (request !== revision) {
+      camera.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    stream = camera;
+    const [track] = stream.getVideoTracks();
+    track.addEventListener("ended", () => {
+      if (stream !== camera) return;
+      releaseSource();
+      updateControls();
+      showError("The camera disconnected. Enable it again or upload a video.");
+      ui["stage-action"].focus();
+    });
+    ui.preview.controls = false;
+    ui.preview.muted = true;
+    ui.preview.srcObject = stream;
+    await ui.preview.play();
+    if (request === revision) {
+      ui.status.textContent = "Camera ready";
+      updateControls();
+      ui.capture.focus();
+    }
+  } catch (error) {
+    if (request !== revision) return;
+    releaseSource();
+    showError(error.name === "NotAllowedError"
+      ? "Camera access was denied. Allow access in your browser or upload a video."
+      : "Couldn’t open your camera. Check that it’s connected and available.");
+    updateControls();
+    ui["stage-action"].focus();
+  } finally {
+    if (request === revision) {
+      cameraPending = false;
+      updateControls();
+    }
+  }
+}
+
+function startRecording() {
+  const chunks = [];
+  const request = revision;
+  try {
+    const capture = new MediaRecorder(stream);
+    recorder = capture;
+    capture.addEventListener("dataavailable", (event) => {
+      if (event.data.size) chunks.push(event.data);
+    });
+    capture.addEventListener("error", () => {
+      if (request !== revision) return;
+      releaseSource();
+      updateControls();
+      showError("Recording failed. Try again or upload a video.");
+    });
+    capture.addEventListener("stop", () => {
+      if (request !== revision) return;
+      if (chunks.length) {
+        previewClip(new Blob(chunks, { type: capture.mimeType || chunks[0].type }), "Recorded video");
+        return;
+      }
+      releaseSource();
+      updateControls();
+      showError("No video was recorded. Try recording a longer clip.");
+    });
+    capture.start();
+    const started = Date.now();
+    ui.elapsed.textContent = "0:00";
+    timer = setInterval(() => {
+      const seconds = Math.floor((Date.now() - started) / 1000);
+      ui.elapsed.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+      if (seconds >= 40 && recorder?.state === "recording") recorder.stop();   // the server accepts up to 40 s
+    }, 250);
+    ui.status.textContent = "Recording in progress";
+  } catch {
+    recorder = null;
+    showError("Couldn’t start recording. Try reopening your camera.");
+  }
+  updateControls();
+}
+
+// ---------------------------------------------------------------- captions, voice, replay
+function makeTimeline() {
+  const items = detections.map((d) => ({ sign: d.sign, start: d.start, end: d.end }));
   const lastEnd = items.length ? Math.max(...items.map((i) => i.end)) : 0;
-  return { items, sentence: result.sentence, sentenceTime: lastEnd + 0.3 };
+  return { items, sentence: sentenceText, sentenceTime: lastEnd + 0.3 };
 }
 
 function captionAt(t) {
@@ -128,6 +459,32 @@ async function prepareVoice(text) {
   } catch { /* the browser's own voice is used instead */ }
 }
 
+function speakWithBrowser() {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+    ui.feedback.textContent = "Speech playback is unavailable in this browser.";
+    return;
+  }
+  if (utterance) {
+    window.speechSynthesis.cancel();
+    utterance = null;
+    ui.speak.textContent = "Play audio";
+    return;
+  }
+  const speech = new SpeechSynthesisUtterance(sentenceText);
+  speech.lang = "en-US";
+  utterance = speech;
+  const finish = (event) => {
+    if (utterance !== speech) return;
+    utterance = null;
+    ui.speak.textContent = "Play audio";
+    if (event.type === "error") ui.feedback.textContent = "Couldn’t play the sentence. Check your browser’s speech settings.";
+  };
+  speech.addEventListener("end", finish);
+  speech.addEventListener("error", finish);
+  ui.speak.textContent = "Stop audio";
+  window.speechSynthesis.speak(speech);
+}
+
 function playVoice() {
   if (!timeline) return;
   if (!voiceUrl) { speakWithBrowser(); return; }
@@ -155,7 +512,7 @@ function stopReplay() {
 function startReplay(withVoice) {
   if (!clip || !timeline) return;
   stopReplay();
-  ui.preview.muted = true;               // the spoken sentence replaces the original sound
+  ui.preview.muted = true;
   ui.preview.currentTime = 0;
   let voiceStarted = !withVoice;
   const tick = () => {
@@ -165,7 +522,7 @@ function startReplay(withVoice) {
       playVoice();
     }
     if (ui.preview.ended) {
-      showCaption(Infinity);             // keep the full sentence on screen at the end
+      showCaption(Infinity);
       if (!voiceStarted) { voiceStarted = true; playVoice(); }
       replayFrame = 0;
       return;
@@ -177,6 +534,7 @@ function startReplay(withVoice) {
     .catch(() => { showCaption(Infinity); if (withVoice) playVoice(); });
 }
 
+// ---------------------------------------------------------------- the captioned video (Save / Share)
 function wrapLines(ctx, text, maxWidth) {
   const lines = [];
   let line = "";
@@ -191,7 +549,7 @@ function wrapLines(ctx, text, maxWidth) {
 function drawCaption(ctx, width, height, text, big) {
   if (!text) return;
   const size = Math.round(width * (big ? 0.05 : 0.034));
-  ctx.font = `600 ${size}px "DM Sans", system-ui, sans-serif`;
+  ctx.font = `600 ${size}px "Inter", system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   const lines = wrapLines(ctx, text, width * 0.86);
@@ -199,9 +557,9 @@ function drawCaption(ctx, width, height, text, big) {
   const boxW = Math.max(...lines.map((l) => ctx.measureText(l).width)) + padX * 2;
   const boxH = lines.length * lineHeight + padY * 2;
   const x = (width - boxW) / 2, y = height - boxH - height * 0.07;
-  ctx.fillStyle = "rgba(25, 24, 20, 0.74)";
+  ctx.fillStyle = "rgba(20, 16, 45, 0.78)";
   ctx.beginPath();
-  if (ctx.roundRect) ctx.roundRect(x, y, boxW, boxH, size * 0.3); else ctx.rect(x, y, boxW, boxH);
+  if (ctx.roundRect) ctx.roundRect(x, y, boxW, boxH, size * 0.4); else ctx.rect(x, y, boxW, boxH);
   ctx.fill();
   ctx.fillStyle = "#ffffff";
   lines.forEach((l, i) => ctx.fillText(l, width / 2, y + padY + i * lineHeight + (lineHeight - size) / 2));
@@ -212,304 +570,279 @@ function pickRecorderType() {
   return options.find((type) => window.MediaRecorder?.isTypeSupported?.(type)) || "";
 }
 
-// Plays the clip into a canvas, draws the captions on every frame, mixes in the voice, and records the result.
-// The saved video is NOT mirrored, so the signs look the way a viewer expects.
-async function exportCaptioned() {
-  if (!clip || !timeline || exporting) return;
+function invalidateRender() {
+  renderToken += 1;
+  renderedBlob = null;
+  renderPromise = null;
+}
+
+// Plays the clip into a canvas, draws the captions on every frame, mixes in the voice and records the result.
+// The saved video is NOT mirrored, so the signs look the way a viewer expects. Returns a Blob (or null if cancelled).
+async function renderCaptioned(token) {
   if (typeof MediaRecorder === "undefined" || typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype.captureStream) {
-    ui.feedback.textContent = "Your browser can’t create the video. Try Chrome, Edge or Safari on a computer.";
-    return;
+    throw new Error("Your browser can’t create the video. Try Chrome, Edge or Safari on a computer.");
   }
   const request = revision;
-  exporting = true;
-  stopReplay();
-  updateControls();
-  ui.feedback.textContent = "Preparing your video… keep this tab open and visible until it finishes.";
-  try {
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.src = previewUrl;
-    await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = () => reject(new Error("The clip can’t be read.")); });
-    const scale = Math.min(1, 1280 / (video.videoWidth || 1280));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(2, Math.round((video.videoWidth || 640) * scale / 2) * 2);
-    canvas.height = Math.max(2, Math.round((video.videoHeight || 480) * scale / 2) * 2);
-    const ctx = canvas.getContext("2d");
-    const out = canvas.captureStream(30);
+  const cancelled = () => request !== revision || token !== renderToken;
+  const video = document.createElement("video");
+  video.muted = true;
+  video.playsInline = true;
+  video.src = previewUrl;
+  await new Promise((resolve, reject) => { video.onloadedmetadata = resolve; video.onerror = () => reject(new Error("The clip can’t be read.")); });
+  const scale = Math.min(1, 1280 / (video.videoWidth || 1280));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(2, Math.round((video.videoWidth || 640) * scale / 2) * 2);
+  canvas.height = Math.max(2, Math.round((video.videoHeight || 480) * scale / 2) * 2);
+  const ctx = canvas.getContext("2d");
+  const out = canvas.captureStream(30);
 
-    let audioCtx = null, voiceSource = null, voiceSeconds = 1.5;
-    if (voiceBlob) {
-      try {
-        audioCtx = new AudioContext();
-        const buffer = await audioCtx.decodeAudioData(await voiceBlob.arrayBuffer());
-        voiceSeconds = buffer.duration;
-        const destination = audioCtx.createMediaStreamDestination();
-        voiceSource = audioCtx.createBufferSource();
-        voiceSource.buffer = buffer;
-        voiceSource.connect(destination);
-        destination.stream.getAudioTracks().forEach((track) => out.addTrack(track));
-      } catch { audioCtx = null; voiceSource = null; }
-    }
-    const type = pickRecorderType();
-    const encoder = new MediaRecorder(out, type ? { mimeType: type } : undefined);
-    const chunks = [];
-    encoder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-    const stopped = new Promise((resolve) => { encoder.onstop = resolve; });
-    encoder.start(250);
-    await video.play();
-    if (audioCtx) {
-      await audioCtx.resume();
-      voiceSource.start(audioCtx.currentTime + Math.max(0, timeline.sentenceTime - video.currentTime));
-    }
-    let endedAt = 0, lastTime = 0;
-    await new Promise((resolve) => {
-      const tick = () => {
-        if (request !== revision) { resolve(); return; }
-        if (video.ended && !endedAt) endedAt = performance.now();
-        lastTime = Math.max(lastTime, video.currentTime);
-        const hold = endedAt ? (performance.now() - endedAt) / 1000 : 0;
-        const { text, big } = captionAt(endedAt ? lastTime + hold : video.currentTime);
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        drawCaption(ctx, canvas.width, canvas.height, text, big);
-        const needed = Math.min(8, Math.max(2.5, timeline.sentenceTime + voiceSeconds - lastTime + 0.8));
-        if (endedAt && hold >= needed) { resolve(); return; }
-        requestAnimationFrame(tick);
-      };
-      tick();
-    });
-    if (encoder.state !== "inactive") encoder.stop();
-    await stopped;
-    out.getTracks().forEach((track) => track.stop());
-    if (audioCtx) audioCtx.close();
-    if (request !== revision) return;
-    const blob = new Blob(chunks, { type: encoder.mimeType || type || "video/webm" });
-    const extension = blob.type.includes("mp4") ? "mp4" : "webm";
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "sign2sentence-captioned." + extension;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-    ui.feedback.textContent = extension === "mp4"
-      ? "Your video was downloaded."
-      : "Your video was downloaded as WebM. If a social app doesn’t accept WebM, convert it to MP4 with a free converter.";
-  } catch (error) {
-    ui.feedback.textContent = "Couldn’t create the video. " + (error?.message || "Try again.");
-  } finally {
-    exporting = false;
-    updateControls();
+  let audioCtx = null, voiceSource = null, voiceSeconds = 1.5;
+  if (voiceBlob) {
+    try {
+      audioCtx = new AudioContext();
+      const buffer = await audioCtx.decodeAudioData(await voiceBlob.arrayBuffer());
+      voiceSeconds = buffer.duration;
+      const destination = audioCtx.createMediaStreamDestination();
+      voiceSource = audioCtx.createBufferSource();
+      voiceSource.buffer = buffer;
+      voiceSource.connect(destination);
+      destination.stream.getAudioTracks().forEach((track) => out.addTrack(track));
+    } catch { audioCtx = null; voiceSource = null; }
   }
-}
-
-function showError(message = "") {
-  ui.error.textContent = message;
-  ui.error.hidden = !message;
-}
-
-function updateControls() {
-  const isRecording = recorder?.state === "recording";
-  ui.placeholder.hidden = Boolean(clip || stream);
-  ui.preview.hidden = !ui.placeholder.hidden;
-  ui.recording.hidden = !isRecording;
-  ui.capture.hidden = !stream;
-  ui["cancel-camera"].hidden = !stream || Boolean(recorder);
-  ui.capture.disabled = Boolean(recorder) && !isRecording;
-  ui.capture.textContent = isRecording ? "Stop recording" : "Start recording";
-  ui.replace.hidden = !clip;
-  ui.replace.textContent = mode === "upload" ? "Replace video" : "Retake video";
-  ui["source-action"].disabled = cameraPending;
-  ui.translate.disabled = !clip || previewPending || translating;
-  ui.preview.classList.toggle("mirrored", mode === "record" && Boolean(stream || clip)); // selfie view, display only
-  ui.download.disabled = exporting;
-  ui.replay.disabled = exporting;
-}
-
-function clearResult() {
-  stopReplay();
-  timeline = null;
-  if (voiceUrl) URL.revokeObjectURL(voiceUrl);
-  voiceUrl = "";
-  voiceBlob = null;
-  ui.caption.hidden = true;
-  ui.caption.textContent = "";
-  ui.replay.hidden = true;
-  ui.download.hidden = true;
-  if (utterance) window.speechSynthesis.cancel();
-  utterance = null;
-  ui.speak.textContent = "Play audio";
-  ui["result-content"].hidden = true;
-  ui["empty-result"].hidden = false;
-  ui.feedback.textContent = "";
-}
-
-function releaseSource() {
-  revision += 1;
-  cameraPending = false;
-  previewPending = false;
-  translating = false;
-  if (recorder?.state === "recording") recorder.stop();
-  recorder = null;
-  clearInterval(timer);
-  timer = null;
-  stream?.getTracks().forEach((track) => track.stop());
-  stream = null;
-  ui.preview.pause();
-  ui.preview.srcObject = null;
-  ui.preview.removeAttribute("src");
-  ui.preview.load();
-  if (previewUrl) URL.revokeObjectURL(previewUrl);
-  previewUrl = "";
-  clip = null;
-  ui.file.value = "";
-  ui.status.textContent = "";
-  ui.translate.firstChild.textContent = "Translate video ";
-  clearResult();
-  showError();
-}
-
-function selectMode(nextMode) {
-  releaseSource();
-  mode = nextMode;
-  const upload = mode === "upload";
-  ui["upload-mode"].setAttribute("aria-pressed", String(upload));
-  ui["record-mode"].setAttribute("aria-pressed", String(!upload));
-  ui["stage-icon"].textContent = upload ? "↑" : "◉";
-  ui["stage-title"].textContent = upload ? "Drop your video here" : "Record with your camera";
-  ui["stage-note"].textContent = upload ? "or choose a file from your device" : "Keep your face and hands in the frame.";
-  ui["source-action"].textContent = upload ? "Browse files" : "Enable camera";
-  ui.stage.classList.remove("dragging");
-  updateControls();
-}
-
-function previewClip(video, label) {
-  releaseSource();
-  clip = video;
-  previewPending = true;
-  previewUrl = URL.createObjectURL(video);
-  ui.preview.muted = false;
-  ui.preview.controls = mode !== "record"; // a mirrored video would flip its own controls
-  ui.preview.src = previewUrl;
-  ui.status.textContent = label;
-  updateControls();
-  ui.preview.focus();
-}
-
-function acceptFile(file) {
-  if (!file) return;
-  const videoExtension = /\.(mp4|webm|mov|m4v|ogv|avi|mkv)$/i;
-  if (!file.size || !(file.type.startsWith("video/") || videoExtension.test(file.name))) {
-    showError("Choose a video file with content, such as an MP4 or WebM.");
-    return;
-  }
-  previewClip(file, file.name);
-}
-
-async function openCamera() {
-  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-    showError("Camera recording needs a supported browser on HTTPS or localhost. You can still upload a video.");
-    return;
-  }
-  releaseSource();
-  const request = revision;
-  cameraPending = true;
-  ui.status.textContent = "Waiting for camera permission…";
-  updateControls();
-  try {
-    const camera = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-    if (request !== revision) {
-      camera.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    stream = camera;
-    const [track] = stream.getVideoTracks();
-    track.addEventListener("ended", () => {
-      if (stream !== camera) return;
-      releaseSource();
-      updateControls();
-      showError("The camera disconnected. Enable it again or upload a video.");
-      ui["source-action"].focus();
-    });
-    ui.preview.controls = false;
-    ui.preview.muted = true;
-    ui.preview.srcObject = stream;
-    await ui.preview.play();
-    if (request === revision) {
-      ui.status.textContent = "Camera ready";
-      updateControls();
-      ui.capture.focus();
-    }
-  } catch (error) {
-    if (request !== revision) return;
-    releaseSource();
-    showError(error.name === "NotAllowedError"
-      ? "Camera access was denied. Allow access in your browser or upload a video."
-      : "Couldn’t open your camera. Check that it’s connected and available.");
-    updateControls();
-    ui["source-action"].focus();
-  } finally {
-    if (request === revision) {
-      cameraPending = false;
-      updateControls();
-    }
-  }
-}
-
-function startRecording() {
+  const type = pickRecorderType();
+  const encoder = new MediaRecorder(out, type ? { mimeType: type } : undefined);
   const chunks = [];
-  const request = revision;
-  try {
-    const capture = new MediaRecorder(stream);
-    recorder = capture;
-    capture.addEventListener("dataavailable", (event) => {
-      if (event.data.size) chunks.push(event.data);
-    });
-    capture.addEventListener("error", () => {
-      if (request !== revision) return;
-      releaseSource();
-      updateControls();
-      showError("Recording failed. Try again or upload a video.");
-      ui["source-action"].focus();
-    });
-    capture.addEventListener("stop", () => {
-      if (request !== revision) return;
-      if (chunks.length) {
-        previewClip(new Blob(chunks, { type: capture.mimeType || chunks[0].type }), "Recorded video");
-        return;
-      }
-      releaseSource();
-      updateControls();
-      showError("No video was recorded. Try recording a longer clip.");
-      ui["source-action"].focus();
-    });
-    capture.start();
-    const started = Date.now();
-    ui.elapsed.textContent = "0:00";
-    timer = setInterval(() => {
-      const seconds = Math.floor((Date.now() - started) / 1000);
-      ui.elapsed.textContent = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-    }, 250);
-    ui.status.textContent = "Recording in progress";
-  } catch {
-    recorder = null;
-    showError("Couldn’t start recording. Try reopening your camera.");
+  encoder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
+  const stopped = new Promise((resolve) => { encoder.onstop = resolve; });
+  encoder.start(250);
+  await video.play();
+  if (audioCtx) {
+    await audioCtx.resume();
+    voiceSource.start(audioCtx.currentTime + Math.max(0, timeline.sentenceTime - video.currentTime));
   }
+  let endedAt = 0, lastTime = 0;
+  await new Promise((resolve) => {
+    const tick = () => {
+      if (cancelled()) { resolve(); return; }
+      if (video.ended && !endedAt) endedAt = performance.now();
+      lastTime = Math.max(lastTime, video.currentTime);
+      const hold = endedAt ? (performance.now() - endedAt) / 1000 : 0;
+      const { text, big } = captionAt(endedAt ? lastTime + hold : video.currentTime);
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      drawCaption(ctx, canvas.width, canvas.height, text, big);
+      const needed = Math.min(8, Math.max(2.5, timeline.sentenceTime + voiceSeconds - lastTime + 0.8));
+      if (endedAt && hold >= needed) { resolve(); return; }
+      requestAnimationFrame(tick);
+    };
+    tick();
+  });
+  video.pause();
+  if (encoder.state !== "inactive") encoder.stop();
+  await stopped;
+  out.getTracks().forEach((track) => track.stop());
+  if (audioCtx) audioCtx.close();
+  if (cancelled()) return null;
+  return new Blob(chunks, { type: encoder.mimeType || type || "video/webm" });
+}
+
+function startRender() {
+  const token = ++renderToken;
+  renderedBlob = null;
+  ui.feedback.textContent = "Preparing your captioned video in the background… keep this tab open.";
+  renderPromise = renderCaptioned(token)
+    .then((blob) => {
+      if (token !== renderToken || !blob) return null;
+      renderedBlob = blob;
+      ui.feedback.textContent = "Your captioned video is ready. Save or Share it.";
+      return blob;
+    })
+    .catch((error) => {
+      if (token === renderToken) ui.feedback.textContent = "Couldn’t prepare the video. " + (error?.message || "Try again.");
+      return null;
+    });
+}
+
+function downloadBlob(blob) {
+  const extension = blob.type.includes("mp4") ? "mp4" : "webm";
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = "sign2sentence-captioned." + extension;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  ui.feedback.textContent = extension === "mp4"
+    ? "Your video was saved."
+    : "Your video was saved as WebM. If a social app doesn’t accept WebM, convert it to MP4 with a free converter.";
+}
+
+async function saveVideo() {
+  if (!timeline) return;
+  if (!renderedBlob) {
+    ui.feedback.textContent = "Preparing your video… it will download as soon as it is ready.";
+    if (!renderPromise) startRender();
+    await renderPromise;
+    if (!renderedBlob) return;
+  }
+  downloadBlob(renderedBlob);
+}
+
+function sharePageText() {
+  return `${sentenceText} — made with Sign2Sentence`;
+}
+
+function openShareMenu() {
+  const text = encodeURIComponent(sharePageText());
+  ui["share-whatsapp"].href = "https://wa.me/?text=" + text;
+  ui["share-x"].href = "https://twitter.com/intent/tweet?text=" + text;
+  ui["share-mail"].href = "mailto:?subject=" + encodeURIComponent("Sign2Sentence translation") + "&body=" + text;
+  ui["share-menu"].hidden = !ui["share-menu"].hidden;
+}
+
+async function shareVideo() {
+  if (!timeline) return;
+  if (!renderedBlob) {
+    ui.feedback.textContent = "Your video is still being prepared. Press Share again in a few seconds.";
+    if (!renderPromise) startRender();
+    return;
+  }
+  const extension = renderedBlob.type.includes("mp4") ? "mp4" : "webm";
+  const file = new File([renderedBlob], "sign2sentence." + extension, { type: renderedBlob.type });
+  if (navigator.canShare?.({ files: [file] })) {      // phones and some browsers: opens the share sheet with the video attached
+    try {
+      await navigator.share({ files: [file], title: "Sign2Sentence", text: sharePageText() });
+      return;
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+    }
+  }
+  openShareMenu();                                    // computers: share the sentence, or save the video first
+}
+
+// ---------------------------------------------------------------- showing and editing a result
+function renderChips() {
+  closeAltMenu();
+  ui.signs.replaceChildren(...detections.map((d, index) => {
+    const wrap = h("li", "chip-wrap");
+    const options = [...new Set([d.first, ...d.alternatives].filter((s) => s && s !== d.sign))];
+    const chip = h("button", "chip" + (d.sign !== d.first ? " changed" : ""), displayName(d.sign) + (options.length ? " ▾" : ""));
+    chip.type = "button";
+    if (d.sign !== d.first) chip.title = `The model’s first guess was ${displayName(d.first)}.`;
+    if (options.length) chip.addEventListener("click", () => toggleAltMenu(wrap, index, options));
+    wrap.append(chip);
+    return wrap;
+  }));
+}
+
+function toggleAltMenu(wrap, index, options) {
+  const same = altMenu && altMenu.parentNode === wrap;
+  closeAltMenu();
+  if (same) return;
+  const menu = h("div", "alt-menu");
+  menu.append(h("p", "", "Did you mean…"));
+  for (const option of options) {
+    const button = h("button", "", displayName(option));
+    button.type = "button";
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeAltMenu();
+      chooseSign(index, option);
+    });
+    menu.append(button);
+  }
+  wrap.append(menu);
+  altMenu = menu;
+}
+
+function refreshResult() {
+  renderChips();
+  ui.sentence.textContent = sentenceText;
+  timeline = makeTimeline();
   updateControls();
 }
 
+function showFinal() {
+  ui.preview.muted = true;
+  showCaption(Infinity);                         // the sentence appears on the video right away ...
+  if (ui["auto-speak"].checked) playVoice();     // ... and is spoken right away
+}
+
+function applyResult(result) {
+  detections = result.details?.length
+    ? result.details.map((d) => ({
+      sign: d.sign, first: d.model_first_guess || d.sign,
+      alternatives: (d.alternatives || []).map((a) => a.sign), start: d.start, end: d.end,
+    }))
+    : result.signs.map((sign, i) => ({ sign, first: sign, alternatives: [], start: i * 0.8, end: i * 0.8 + 0.7 }));
+  sentenceText = result.sentence;
+  let note = liveModel
+    ? `Live model · analyzed in ${result.processing_seconds ?? "?"} s`
+    : "Demo Mode · sample sentence, not based on your video";
+  if (practiceTarget && liveModel) {
+    const heard = detections.map((d) => d.sign);
+    note = heard.includes(practiceTarget)
+      ? `✓ Recognized ${displayName(practiceTarget)}`
+      : `✗ Expected ${displayName(practiceTarget)}, the model saw: ${heard.map(displayName).join(", ")}`;
+  }
+  ui.note.textContent = note;
+  ui["feedback-box"].hidden = !liveModel;
+  ui["fb-thanks"].textContent = "";
+  ui.result.hidden = false;
+  refreshResult();
+}
+
+async function sendFeedback(correct) {
+  if (!liveModel || !detections.length) return;
+  try {
+    await fetch(API_URL + "/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ correct, predicted: detections.map((d) => d.first), final: detections.map((d) => d.sign) }),
+    });
+  } catch { /* feedback is optional */ }
+}
+
+async function chooseSign(index, sign) {
+  const request = revision;
+  detections[index].sign = sign;
+  sendFeedback(false);                      // the user corrected a sign: remember what the model got wrong
+  ui.status.textContent = "Updating the sentence…";
+  stopReplay();
+  const composed = await composeSentence(detections.map((d) => d.sign));
+  if (request !== revision) return;
+  sentenceText = composed.sentence;
+  invalidateRender();
+  refreshResult();
+  await prepareVoice(sentenceText);
+  if (request !== revision) return;
+  ui.status.textContent = clip?.name || "Recorded video";
+  showFinal();
+  startRender();
+}
+
+// ---------------------------------------------------------------- events
 ui.help.addEventListener("click", () => ui.guide.showModal());
-ui["upload-mode"].addEventListener("click", () => {
-  if (mode !== "upload") selectMode("upload");
+ui["camera-guide-btn"].addEventListener("click", () => ui["camera-guide"].showModal());
+ui["fb-yes"].addEventListener("click", () => {
+  sendFeedback(true);
+  ui["fb-thanks"].textContent = "Thank you!";
 });
-ui["record-mode"].addEventListener("click", () => {
-  if (mode !== "record") selectMode("record");
+ui["fb-no"].addEventListener("click", () => {
+  sendFeedback(false);
+  ui["fb-thanks"].textContent = "Thanks. Tap a detected sign above to pick the right one.";
 });
-ui["source-action"].addEventListener("click", () => mode === "upload" ? ui.file.click() : openCamera());
-ui.replace.addEventListener("click", () => mode === "upload" ? ui.file.click() : openCamera());
+ui["practice-stop"].addEventListener("click", stopPractice);
+ui["sign-search"].addEventListener("input", renderSignList);
+ui["tab-upload"].addEventListener("click", () => { if (mode !== "upload") selectMode("upload"); });
+ui["tab-record"].addEventListener("click", () => { if (mode !== "record") selectMode("record"); });
+ui["stage-action"].addEventListener("click", () => (mode === "upload" ? ui.file.click() : openCamera()));
+ui.placeholder.addEventListener("click", (event) => {
+  if (mode === "upload" && event.target !== ui["stage-action"]) ui.file.click();
+});
+ui.replace.addEventListener("click", () => (mode === "upload" ? ui.file.click() : openCamera()));
 ui["cancel-camera"].addEventListener("click", () => {
   selectMode("record");
-  ui["source-action"].focus();
+  ui["stage-action"].focus();
 });
 ui.file.addEventListener("change", () => {
   acceptFile(ui.file.files[0]);
@@ -540,7 +873,10 @@ ui.preview.addEventListener("error", () => {
   releaseSource();
   updateControls();
   showError("This video couldn’t be played. Try an MP4 or WebM supported by your browser.");
-  ui["source-action"].focus();
+});
+ui.preview.addEventListener("click", () => {       // recorded clips have no native controls: click to play / pause
+  if (!clip || ui.preview.controls) return;
+  if (ui.preview.paused) ui.preview.play(); else ui.preview.pause();
 });
 ui.capture.addEventListener("click", () => {
   if (recorder?.state === "recording") {
@@ -559,42 +895,26 @@ ui.translate.addEventListener("click", async () => {
   const request = revision;
   translating = true;
   showError();
+  stopReplay();
+  invalidateRender();
   ui.status.textContent = liveModel ? "Analyzing your video… this can take up to 30 seconds." : "Preparing sample translation…";
-  ui.translate.firstChild.textContent = "Translating… ";
   updateControls();
   try {
     const result = await translateClip(clip);
     if (request !== revision) return;
-    ui.signs.replaceChildren(...result.signs.map((sign) => {
-      const item = document.createElement("li");
-      item.textContent = sign;
-      return item;
-    }));
-    ui.sentence.textContent = result.sentence;
-    ui["sample-note"].textContent = liveModel
-      ? `Live model · analyzed in ${result.processing_seconds ?? "?"} s`
-      : "Demo Mode · Sample sentence, not based on your video";
-    ui["empty-result"].hidden = true;
-    ui["result-content"].hidden = false;
-    timeline = makeTimeline(result);
-    ui.replay.hidden = false;
-    ui.download.hidden = false;
-    ui["results-title"].focus({ preventScroll: true });
+    applyResult(result);
     ui.stage.scrollIntoView({ block: "center", behavior: "smooth" });   // the result belongs ON the video
     ui.status.textContent = "Preparing the voice…";
-    await prepareVoice(result.sentence);
-    if (request === revision) {
-      ui.preview.muted = true;
-      showCaption(Infinity);                       // the sentence appears on the video right away ...
-      if (ui["auto-speak"].checked) playVoice();   // ... and is spoken right away (no replay first)
-    }
+    await prepareVoice(sentenceText);
+    if (request !== revision) return;
+    showFinal();
+    startRender();                                                       // prepare Save / Share in the background
   } catch (error) {
     if (request === revision) showError(error?.message || "Couldn’t translate the video. Try again.");
   } finally {
     if (request === revision) {
       translating = false;
-      ui.status.textContent = clip.name || "Recorded video";
-      ui.translate.firstChild.textContent = "Translate video ";
+      ui.status.textContent = clip?.name || "Recorded video";
       updateControls();
     }
   }
@@ -603,55 +923,35 @@ ui.translate.addEventListener("click", async () => {
 ui.copy.addEventListener("click", async () => {
   const request = revision;
   try {
-    await navigator.clipboard.writeText(ui.sentence.textContent);
+    await navigator.clipboard.writeText(sentenceText);
     if (request === revision) ui.feedback.textContent = "Copied to clipboard.";
   } catch {
     if (request === revision) ui.feedback.textContent = "Couldn’t copy automatically. Select the sentence to copy it.";
   }
 });
-
-function speakWithBrowser() {
-  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
-    ui.feedback.textContent = "Speech playback is unavailable in this browser.";
-    return;
+ui["share-copy"].addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(sentenceText);
+    ui.feedback.textContent = "Sentence copied to the clipboard.";
+  } catch {
+    ui.feedback.textContent = "Couldn’t copy automatically. Select the sentence to copy it.";
   }
-  if (utterance) {
-    window.speechSynthesis.cancel();
-    utterance = null;
-    ui.speak.textContent = "Play audio";
-    return;
-  }
-  const speech = new SpeechSynthesisUtterance(ui.sentence.textContent);
-  speech.lang = "en-US";
-  utterance = speech;
-  const finish = (event) => {
-    if (utterance !== speech) return;
-    utterance = null;
-    ui.speak.textContent = "Play audio";
-    if (event.type === "error") ui.feedback.textContent = "Couldn’t play the sentence. Check your browser’s speech settings.";
-  };
-  speech.addEventListener("end", finish);
-  speech.addEventListener("error", finish);
-  ui.speak.textContent = "Stop audio";
-  ui.feedback.textContent = "";
-  window.speechSynthesis.speak(speech);
-}
-
+  ui["share-menu"].hidden = true;
+});
 ui.speak.addEventListener("click", () => {
   if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; ui.speak.textContent = "Play audio"; return; }
-  if (utterance) { speakWithBrowser(); return; }   // second press stops the browser voice
+  if (utterance) { speakWithBrowser(); return; }       // second press stops the browser voice
   playVoice();
 });
 ui.replay.addEventListener("click", () => startReplay(true));
-ui.download.addEventListener("click", exportCaptioned);
-ui.preview.addEventListener("click", () => {       // recorded clips have no native controls: click to play / pause
-  if (!clip || ui.preview.controls) return;
-  if (ui.preview.paused) ui.preview.play(); else ui.preview.pause();
-});
-ui.reset.addEventListener("click", () => {
-  selectMode("upload");
-  ui["source-action"].focus();
+ui.save.addEventListener("click", saveVideo);
+ui.share.addEventListener("click", shareVideo);
+document.addEventListener("click", (event) => {       // close pop-up menus when clicking elsewhere
+  const target = event.target;
+  if (!target?.closest?.(".share-wrap")) ui["share-menu"].hidden = true;
+  if (!target?.closest?.(".chip-wrap")) closeAltMenu();
 });
 window.addEventListener("pagehide", () => selectMode("upload"));
 
+selectMode("upload");
 checkServer();
