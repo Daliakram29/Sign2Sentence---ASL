@@ -3,89 +3,180 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#F7F5F0">
-  <title>Sign2Sentence</title>
+  <meta name="theme-color" content="#7c3aed">
+  <title>Sign2Sentence – Translate Sign Language to a Sentence</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
-  <script defer src="script.js"></script>
+  <script defer src="script.js?v=practice15"></script>
 </head>
 <body>
-  <header class="site-header">
-    <a class="wordmark" href="./">Sign<span>2</span>Sentence</a>
-    <nav aria-label="Main"><button id="help" class="text-button">How it works <span aria-hidden="true">↗</span></button></nav>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Sign2Sentence home">
+      <svg class="logo" viewBox="0 0 48 48" aria-hidden="true">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs>
+        <path d="M10 5h28a7 7 0 0 1 7 7v17a7 7 0 0 1-7 7H24l-10 9v-9h-4a7 7 0 0 1-7-7V12a7 7 0 0 1 7-7z" fill="url(#lg)"/>
+        <g fill="#fff"><rect x="14" y="12" width="4" height="12" rx="2"/><rect x="19.5" y="9" width="4" height="15" rx="2"/><rect x="25" y="10" width="4" height="14" rx="2"/><rect x="30.5" y="13" width="4" height="11" rx="2"/><rect x="14" y="20" width="21" height="9" rx="4.5"/></g>
+      </svg>
+      <span class="brand-name">Sign2Sentence</span>
+    </a>
+    <span class="tagline">Translate Sign Language to a Sentence</span>
+    <div class="top-actions">
+      <span id="badge" class="badge" role="status">Checking the server…</span>
+      <button id="help" class="btn-soft small" type="button">How it works</button>
+    </div>
   </header>
+
   <main>
-    <section class="intro" aria-labelledby="title">
-      <p class="direction">American Sign Language <span aria-hidden="true">→</span> English</p>
-      <h1 id="title">Every sign has <em>a voice.</em></h1>
-      <p>Turn an American Sign Language video into English text you can read and hear.</p>
-    </section>
-    <section class="workspace" aria-labelledby="video-title">
-      <div class="section-heading"><h2 id="video-title">Your video</h2><span class="demo" id="mode-badge">Demo Mode</span></div>
-      <div class="tabs" role="group" aria-label="Video source">
-        <button id="upload-mode" aria-pressed="true">Upload a video</button>
-        <button id="record-mode" aria-pressed="false">Record a video</button>
-      </div>
-      <input id="file" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm" hidden>
-      <div id="stage" class="stage">
-        <span class="corner top-left" aria-hidden="true"></span><span class="corner top-right" aria-hidden="true"></span>
-        <span class="corner bottom-left" aria-hidden="true"></span><span class="corner bottom-right" aria-hidden="true"></span>
-        <div id="placeholder" class="placeholder">
-          <span class="stage-icon" aria-hidden="true" id="stage-icon">↑</span>
-          <p id="stage-title">Drop your video here</p>
-          <p id="stage-note">or choose a file from your device</p>
-          <button id="source-action" class="outline">Browse files</button>
+    <h1><span class="grad">Translate</span> Sign Language to a Sentence</h1>
+
+    <div class="layout">
+      <aside class="panel signs-panel" aria-labelledby="signs-title">
+        <h2 id="signs-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5" opacity=".5"/></svg>
+          Practice Signs
+        </h2>
+        <label class="search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="sign-search" type="search" placeholder="Search a sign…" autocomplete="off" aria-label="Search practice signs">
+        </label>
+        <p id="sign-count" class="muted small"></p>
+        <ul id="sign-list" class="sign-list"></ul>
+        <p class="legend small muted"><span class="dot good"></span>reliable <span class="dot ok"></span>okay <span class="dot hard"></span>harder</p>
+      </aside>
+
+      <section class="panel main-card" aria-label="Translate a video">
+        <div id="practice" class="practice" hidden>
+          <span>Practice: sign <strong id="practice-word"></strong>, then press Translate.</span>
+          <button id="practice-stop" class="linklike" type="button">Stop</button>
         </div>
-        <video id="preview" playsinline aria-label="Video preview" hidden></video>
-        <div id="caption" class="caption" aria-live="polite" hidden></div>
-        <span id="recording" class="recording" hidden><span aria-hidden="true">●</span> Recording <time id="elapsed">0:00</time></span>
-      </div>
-      <div class="actions">
-        <div class="source-controls">
-          <button id="replace" class="text-button" hidden>Replace video</button>
-          <button id="capture" class="outline" hidden>Start recording</button>
-          <button id="cancel-camera" class="text-button" hidden>Close camera</button>
-          <span id="status" role="status"></span>
-          <label class="toggle"><input type="checkbox" id="auto-speak" checked> Speak automatically</label>
+
+        <div class="tabs" role="group" aria-label="Video source">
+          <button id="tab-upload" type="button" aria-pressed="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            Upload a Video
+          </button>
+          <button id="tab-record" type="button" aria-pressed="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="rec"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/></svg>
+            Record a Video
+          </button>
         </div>
-        <button id="translate" class="primary" disabled>Translate video <span aria-hidden="true">→</span></button>
-      </div>
-      <p id="error" class="error" role="alert" hidden></p>
-      <p id="hint" class="hint" hidden>Sign one word, lower your hands out of view for about a second, then sign the next word. Keep your hands and shoulders in the picture.</p>
-      <details id="vocab" class="vocab" hidden><summary>Signs the model knows</summary><p id="vocab-list"></p></details>
-    </section>
-    <section class="results" id="results" aria-labelledby="results-title">
-      <div class="section-heading"><h2 id="results-title" tabindex="-1">Translation</h2></div>
-      <p id="empty-result" class="empty-result">Your English translation will appear here.</p>
-      <div id="result-content" hidden>
-        <p id="sample-note" class="sample-note">Demo Mode · Sample translation</p>
-        <h3>Detected signs</h3>
-        <ul id="signs" class="signs"></ul>
-        <h3>English sentence</h3>
-        <p id="sentence" class="sentence"></p>
-        <div class="result-actions">
-          <button id="download" class="primary" hidden>Download video with captions</button>
-          <button id="replay" class="outline" hidden>Replay with captions</button>
-          <button id="copy" class="outline">Copy text</button>
-          <button id="speak" class="outline">Play audio</button>
-          <button id="reset" class="text-button">Start over</button>
+
+        <input id="file" type="file" accept="video/*,.mkv,.avi,.mov,.mp4,.webm" hidden>
+        <div id="stage" class="stage">
+          <div id="placeholder" class="placeholder">
+            <svg id="icon-upload" class="big-icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 46a11 11 0 0 1-1.5-21.9A15 15 0 0 1 47.6 22 11.5 11.5 0 0 1 46 46"/><path d="M32 52V32m0 0-7 7m7-7 7 7"/></svg>
+            <svg id="icon-record" class="big-icon" viewBox="0 0 64 64" aria-hidden="true" hidden><rect x="8" y="18" width="34" height="28" rx="6"/><path d="m42 28 14-8v24l-14-8z"/></svg>
+            <p id="stage-title" class="stage-title">Drag &amp; drop your video here</p>
+            <p class="stage-note"><span id="stage-note">or</span> <button id="stage-action" class="linklike" type="button">click to browse</button></p>
+            <p id="stage-limits" class="limits">MP4, MOV, WebM · max 50 MB · up to 40 seconds</p>
+          </div>
+          <video id="preview" playsinline aria-label="Video preview" hidden></video>
+          <div id="frame-guide" class="frame-guide" hidden><span>Keep your head, shoulders and both hands inside this frame</span></div>
+          <div id="caption" class="caption" aria-live="polite" hidden></div>
+          <span id="recording" class="recording" hidden><span aria-hidden="true">●</span> Recording <time id="elapsed">0:00</time></span>
         </div>
-        <p id="feedback" role="status"></p>
+
+        <div class="source-row">
+          <button id="camera-guide-btn" class="linklike" type="button" hidden>Camera setup guide</button>
+          <button id="replace" class="linklike" type="button" hidden>Replace video</button>
+          <button id="capture" class="btn-soft small" type="button" hidden>Start recording</button>
+          <button id="cancel-camera" class="linklike" type="button" hidden>Close camera</button>
+          <span id="status" role="status" class="muted small"></span>
+        </div>
+        <p id="hint" class="hint" hidden>Tip: sign one word, lower your hands out of view for about a second, then sign the next word. Keep your hands and shoulders in the picture and face a light.</p>
+        <p id="error" class="error" role="alert" hidden></p>
+
+        <button id="translate" class="btn-primary" type="button" disabled><span id="translate-label">Translate</span> <span aria-hidden="true">→</span></button>
+
+        <section id="result" class="result" aria-labelledby="result-title" hidden>
+          <div class="result-head">
+            <h2 id="result-title" tabindex="-1">Translation</h2>
+            <span id="note" class="muted small"></span>
+          </div>
+          <h3>Detected signs <span class="muted small">· tap a sign to see other options</span></h3>
+          <ul id="signs" class="chips"></ul>
+          <h3>English sentence</h3>
+          <p id="sentence" class="sentence"></p>
+          <div id="feedback-box" class="feedback-box" hidden>
+            <span class="fb-q">Was this translation right?</span>
+            <button id="fb-yes" class="btn-soft small" type="button">👍 Yes</button>
+            <button id="fb-no" class="btn-soft small" type="button">👎 Not quite</button>
+            <span id="fb-thanks" class="muted small" role="status"></span>
+            <p class="small muted fb-note">Optional. Only the signs are saved to help evaluate the model. Your video is never stored.</p>
+          </div>
+          <div class="result-actions">
+            <button id="speak" class="btn-soft small" type="button">Play audio</button>
+            <button id="replay" class="btn-soft small" type="button">Replay with captions</button>
+            <button id="copy" class="btn-soft small" type="button">Copy text</button>
+            <label class="toggle"><input type="checkbox" id="auto-speak" checked> Speak automatically</label>
+          </div>
+        </section>
+      </section>
+    </div>
+
+    <div class="bottom-actions">
+      <button id="save" class="btn-soft" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg> Save
+      </button>
+      <div class="share-wrap">
+        <button id="share" class="btn-soft" type="button" disabled aria-haspopup="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6m-7.6 6 7.6 3.6"/></svg> Share
+        </button>
+        <div id="share-menu" class="share-menu" hidden>
+          <p class="small muted">Sharing a video straight from this page isn’t possible on a computer. Save the video, then upload it in the app. You can share the sentence directly:</p>
+          <button id="share-copy" type="button">Copy sentence</button>
+          <a id="share-whatsapp" target="_blank" rel="noopener">WhatsApp</a>
+          <a id="share-x" target="_blank" rel="noopener">X (Twitter)</a>
+          <a id="share-mail">Email</a>
+        </div>
       </div>
-    </section>
+    </div>
+    <p id="feedback" class="feedback" role="status"></p>
   </main>
-  <footer>Sign2Sentence</footer>
+
+  <footer>
+    <p>Sign2Sentence is a student prototype for American Sign Language. It is not a replacement for interpreters.</p>
+    <p class="small">Your video is analyzed temporarily on the server and deleted right after the translation.</p>
+  </footer>
+
   <dialog id="guide" aria-labelledby="guide-title">
     <h2 id="guide-title">How it works</h2>
     <ol>
-      <li>Upload an ASL video or record one with your camera.</li>
-      <li>Preview your clip and select Translate video.</li>
-      <li>Watch the captions appear on your video and hear the sentence. Download the captioned video to share it.</li>
+      <li>Upload an ASL video, or record one with your camera.</li>
+      <li>Press <strong>Translate</strong>. The model finds each sign and builds an English sentence.</li>
+      <li>Watch the captions appear on your video and hear the sentence. Tap a detected sign to pick another option if it is wrong.</li>
+      <li>Press <strong>Save</strong> to download the captioned video, or <strong>Share</strong> to send it.</li>
     </ol>
-    <p id="guide-note">Demo Mode uses a sample sentence for every video.</p>
-    <form method="dialog"><button class="primary" autofocus>Close</button></form>
+    <p id="guide-note"></p>
+    <p class="small muted">Tips: sign one word at a time and lower your hands out of view for about a second in between. Select a practice sign to watch its video. You can translate any sign the model knows. Signs marked “harder” are easier to confuse with look-alike signs.</p>
+    <form method="dialog"><button class="btn-primary" autofocus>Close</button></form>
+  </dialog>
+
+  <dialog id="camera-guide" aria-labelledby="cg-title">
+    <h2 id="cg-title">Camera setup guide</h2>
+    <ol>
+      <li><strong>Distance:</strong> sit about an arm’s length from the camera, so your head, shoulders and both hands are in the picture.</li>
+      <li><strong>Light:</strong> face a window or a lamp. Avoid a bright window behind you.</li>
+      <li><strong>Background:</strong> a plain wall is best. Wear a plain color that differs from your skin tone.</li>
+      <li><strong>Camera:</strong> put it at eye level and keep it still. Use landscape (wide) video.</li>
+      <li><strong>Start low:</strong> begin with your hands down, out of the picture. Raise them to sign.</li>
+      <li><strong>One word at a time:</strong> after each sign, lower your hands out of view for about a second.</li>
+      <li><strong>Speed:</strong> sign at a natural speed, not too fast, and make the whole sign clearly.</li>
+    </ol>
+    <form method="dialog"><button class="btn-primary" autofocus>Got it</button></form>
+  </dialog>
+
+  <dialog id="sign-dialog" aria-labelledby="sd-title">
+    <h2 id="sd-title"></h2>
+    <p id="sd-body"></p>
+    <p><a id="sd-link" target="_blank" rel="noopener">Watch how to sign it</a></p>
+    <p class="small muted">Signs can differ by region and by signer. The model learned from the videos in its dataset, so the form you see may differ slightly.</p>
+    <div class="dialog-actions">
+      <button id="sd-practice" class="btn-primary" type="button">Practice this sign</button>
+      <form method="dialog"><button class="btn-soft">Close</button></form>
+    </div>
   </dialog>
 </body>
 </html>
