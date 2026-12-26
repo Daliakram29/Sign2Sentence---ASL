@@ -1,7 +1,7 @@
 FROM python:3.11-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgl1 libglib2.0-0 libgomp1 libsndfile1 espeak-ng && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates libgl1 libegl1 libgles2 libglib2.0-0 libgomp1 libsndfile1 espeak-ng && rm -rf /var/lib/apt/lists/*
 COPY requirements_api.txt .
 RUN python -m pip install torch --index-url https://download.pytorch.org/whl/cpu && python -m pip install -r requirements_api.txt
 COPY training/ training/
