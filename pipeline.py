@@ -58,7 +58,7 @@ def track_video(path):
     """Run MediaPipe on every frame. Returns a dict of arrays plus the time of each frame (seconds)."""
     import cv2
     import mediapipe as mp
-    import extract_landmarks as ex
+    from training import extract_landmarks as ex
 
     cap = cv2.VideoCapture(path)
     if not cap.isOpened():

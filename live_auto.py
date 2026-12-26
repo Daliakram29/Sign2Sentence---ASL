@@ -83,7 +83,7 @@ class HoldGesture:
 # ------------------------------------------------------------ hand analysis
 def make_detector():
     import mediapipe as mp
-    import extract_landmarks as ex
+    from training import extract_landmarks as ex
     ex.ensure_models()
     vis = mp.tasks.vision
     opts = vis.HandLandmarkerOptions(

@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#7c3aed">
-  <title>Sign2Sentence – Translate Sign Language to a Sentence</title>
+  <title>Sign2Sentence – Turn Signs into Words</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <script defer src="script.js?v=practice15"></script>
+  <link rel="stylesheet" href="style.css?v=6">
+  <script defer src="script.js?v=ui6"></script>
 </head>
 <body>
   <header class="topbar">
@@ -21,7 +21,7 @@
       </svg>
       <span class="brand-name">Sign2Sentence</span>
     </a>
-    <span class="tagline">Translate Sign Language to a Sentence</span>
+
     <div class="top-actions">
       <span id="badge" class="badge" role="status">Checking the server…</span>
       <button id="help" class="btn-soft small" type="button">How it works</button>
@@ -29,26 +29,30 @@
   </header>
 
   <main>
-    <h1><span class="grad">Translate</span> Sign Language to a Sentence</h1>
+    <h1>Turn <span class="grad">Signs</span> into Words</h1>
+    <p class="intro">Recognize American Sign Language (ASL) signs and turn them into English sentences and speech.</p>
 
     <div class="layout">
       <aside class="panel signs-panel" aria-labelledby="signs-title">
         <h2 id="signs-title">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/><path d="m3 17.5 9 5 9-5" opacity=".5"/></svg>
           Practice Signs
+          <button id="expand" type="button" aria-controls="practice-list" aria-expanded="false">Show</button>
         </h2>
+        <div id="practice-list">
         <label class="search">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
           <input id="sign-search" type="search" placeholder="Search a sign…" autocomplete="off" aria-label="Search practice signs">
         </label>
         <p id="sign-count" class="muted small"></p>
         <ul id="sign-list" class="sign-list"></ul>
-        <p class="legend small muted"><span class="dot good"></span>reliable <span class="dot ok"></span>okay <span class="dot hard"></span>harder</p>
+        <div class="legend small muted"><b>Recognition accuracy</b>
+        <span><i class="dot good"></i>High</span><span><i class="dot ok"></i>Moderate</span><span><i class="dot hard"></i>Low</span></div></div>
       </aside>
 
       <section class="panel main-card" aria-label="Translate a video">
         <div id="practice" class="practice" hidden>
-          <span>Practice: sign <strong id="practice-word"></strong>, then press Translate.</span>
+          <span>Practice: sign <strong id="practice-word"></strong>, then finish recording or translate your upload.</span>
           <button id="practice-stop" class="linklike" type="button">Stop</button>
         </div>
 
@@ -69,7 +73,7 @@
             <svg id="icon-upload" class="big-icon" viewBox="0 0 64 64" aria-hidden="true"><path d="M20 46a11 11 0 0 1-1.5-21.9A15 15 0 0 1 47.6 22 11.5 11.5 0 0 1 46 46"/><path d="M32 52V32m0 0-7 7m7-7 7 7"/></svg>
             <svg id="icon-record" class="big-icon" viewBox="0 0 64 64" aria-hidden="true" hidden><rect x="8" y="18" width="34" height="28" rx="6"/><path d="m42 28 14-8v24l-14-8z"/></svg>
             <p id="stage-title" class="stage-title">Drag &amp; drop your video here</p>
-            <p class="stage-note"><span id="stage-note">or</span> <button id="stage-action" class="linklike" type="button">click to browse</button></p>
+            <p class="stage-note"><span id="stage-note">or</span> <button id="stage-action" class="btn-primary" type="button">click to browse</button></p>
             <p id="stage-limits" class="limits">MP4, MOV, WebM · max 50 MB · up to 40 seconds</p>
           </div>
           <video id="preview" playsinline aria-label="Video preview" hidden></video>
@@ -104,7 +108,7 @@
             <button id="fb-yes" class="btn-soft small" type="button">👍 Yes</button>
             <button id="fb-no" class="btn-soft small" type="button">👎 Not quite</button>
             <span id="fb-thanks" class="muted small" role="status"></span>
-            <p class="small muted fb-note">Optional. Only the signs are saved to help evaluate the model. Your video is never stored.</p>
+            <p class="small muted fb-note">Feedback saves the predicted and corrected signs. See Privacy for details.</p>
           </div>
           <div class="result-actions">
             <button id="speak" class="btn-soft small" type="button">Play audio</button>
@@ -116,7 +120,7 @@
       </section>
     </div>
 
-    <div class="bottom-actions">
+    <div class="bottom-actions" hidden>
       <button id="save" class="btn-soft" type="button" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg> Save
       </button>
@@ -134,23 +138,39 @@
       </div>
     </div>
     <p id="feedback" class="feedback" role="status"></p>
+    <section id="about" class="panel">
+      <h2>About Sign2Sentence</h2>
+      <p>This student project recognizes individual ASL signs. Pause briefly between signs so the model can tell where one ends and the next begins. It does not interpret continuous ASL.</p>
+      <dl>
+        <div><dt>Supported signs</dt><dd>150</dd></div>
+        <div><dt>Top-1 test accuracy</dt><dd>86.8%</dd></div>
+        <div><dt>Test videos</dt><dd>2,030</dd></div>
+        <div><dt>Model architecture</dt><dd>1D-CNN + BiGRU</dd></div>
+      </dl>
+      <p class="small muted">On the ASL Citizen test subset, the model’s first prediction matched the labeled sign in 86.8% of videos. This measures individual signs, not full sentences.</p>
+    </section>
   </main>
-
   <footer>
-    <p>Sign2Sentence is a student prototype for American Sign Language. It is not a replacement for interpreters.</p>
-    <p class="small">Your video is analyzed temporarily on the server and deleted right after the translation.</p>
+    <p>Sign2Sentence © 2026 · Developed by Dalia Akram</p>
+    <nav aria-label="Project links"><a href="https://github.com/Daliakram29/Sign2Sentence---ASL" target="_blank" rel="noopener">GitHub</a><a href="#about">About</a><button class="linklike" id="privacy-open" type="button">Privacy</button></nav>
   </footer>
+  <dialog id="privacy" aria-labelledby="privacy-title">
+    <h2 id="privacy-title">Privacy</h2>
+    <p>When you record, the app sends camera frames to the server for recognition. Uploaded clips are processed on the server, which attempts to delete the temporary file after analysis.</p>
+    <p>The server receives translated text to generate speech. Feedback and sign corrections can save the model’s predictions, your final signs, the model name and the time.</p>
+    <form method="dialog"><button class="btn-primary">Close</button></form>
+  </dialog>
 
   <dialog id="guide" aria-labelledby="guide-title">
     <h2 id="guide-title">How it works</h2>
     <ol>
       <li>Upload an ASL video, or record one with your camera.</li>
-      <li>Press <strong>Translate</strong>. The model finds each sign and builds an English sentence.</li>
+      <li>For uploads, press <strong>Translate</strong>. For recordings, press <strong>Stop recording</strong> when you finish.</li>
       <li>Watch the captions appear on your video and hear the sentence. Tap a detected sign to pick another option if it is wrong.</li>
       <li>Press <strong>Save</strong> to download the captioned video, or <strong>Share</strong> to send it.</li>
     </ol>
     <p id="guide-note"></p>
-    <p class="small muted">Tips: sign one word at a time and lower your hands out of view for about a second in between. Select a practice sign to watch its video. You can translate any sign the model knows. Signs marked “harder” are easier to confuse with look-alike signs.</p>
+    <p class="small muted">Tips: sign one word at a time and lower your hands out of view for about a second in between. Select a practice sign to watch its video. You can translate any sign the model knows. The colored dots show how often the model recognized each sign in testing.</p>
     <form method="dialog"><button class="btn-primary" autofocus>Close</button></form>
   </dialog>
 

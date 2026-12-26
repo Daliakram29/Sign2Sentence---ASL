@@ -34,13 +34,13 @@ The inference pipeline brings sign predictions together, identifies boundaries b
 
 ### 4. Web interface
 
-The browser interface provides workflows for uploading or recording video and interacting with the recognition pipeline. It also presents the set of supported signs.
+The browser interface provides workflows for uploading or recording video and interacting with the recognition pipeline. The practice panel offers 15 example signs. Users can correct predictions, replay captions with speech, and export the captioned clip.
 
 ## Dataset and evaluation
 
 The isolated-sign recognizer was developed using a selected vocabulary of **150 signs** from the **ASL Citizen** dataset. The training workflow includes landmark extraction, preprocessing, model training, and held-out evaluation.
 
-**Reported isolated-sign test accuracy: 84.0% top-1.** This is a classification result for individual signs on the project's held-out test set. It is **not** an end-to-end sentence translation accuracy score.
+**Reported isolated-sign test accuracy: 86.8% top-1 (1,763 of 2,030 test clips).** This is a classification result for individual signs on the project's held-out test set. It is **not** an end-to-end sentence translation accuracy score.
 
 The source videos are not distributed in this repository. Reproducing the experiment requires the corresponding dataset access, vocabulary mapping, data split, preprocessing configuration, model dependencies, and training settings.
 
@@ -48,17 +48,31 @@ The source videos are not distributed in this repository. Reproducing the experi
 
 **Python · PyTorch · MediaPipe · NumPy · CNN · Bi-GRU · Computer Vision · HTML · CSS · JavaScript**
 
+## Run the web demo
+
+Run these commands from the repository root in a Python virtual environment.
+
+1. Install dependencies with `python -m pip install -r requirements_api.txt`.
+2. Download MediaPipe assets with `python -c "from training.extract_landmarks import ensure_models; ensure_models()"`.
+3. Place your trusted `recognizer_150_final.pt` checkpoint in the project root. The checkpoint and original videos are excluded from Git.
+4. On Windows, run `start_live.bat` with an English Windows speech voice installed. On Linux, install `espeak-ng` for audio and run `python -m uvicorn live_server:app --host 127.0.0.1 --port 8000`.
+5. Open [the local demo](http://127.0.0.1:8000/). Confirm the model loads, then sign one word at a time and lower your hands briefly between signs.
+
+The live UI is in `web/script.js`. Use `live_server:app` for both recording and uploads. For HTTPS hosting, set `PUBLIC_ORIGIN` to the exact public origin including https:// and provision the model separately. Recording sends frames to the server. Feedback and corrections can write sign labels to a local log.
+
 ## Project files
+
+The per-sign test results are in `word_accuracy.json`.
 
 | File or directory | Purpose |
 | --- | --- |
-| `extract_landmarks.py` | Extracts and prepares landmarks from signing videos. |
-| `train_v2.py` | Trains the sign-recognition model. |
+| `training/extract_landmarks.py` | Extracts and prepares landmarks from signing videos. |
+| `training/train_v2.py` | Trains the sign-recognition model. |
 | `recognizer_net.py` | Defines model components used by the recognizer. |
 | `pipeline.py` | Connects recognition with the inference pipeline. |
 | `sentence_and_voice.py` | Handles English text and speech output. |
 | `api_server.py` | Provides backend endpoints for the web interface. |
-| `eval_sentences.py`, `eval_my_clips.py` | Supports evaluation on sentence sequences and recorded clips. |
+| `evaluation/eval_sentences.py`, `evaluation/eval_my_clips.py` | Supports evaluation on sentence sequences and recorded clips. |
 | `web/` | Browser interface. |
 | `vocabulary/vocab_150.csv` | Selected 150-sign vocabulary and label mapping. |
 

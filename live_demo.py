@@ -10,7 +10,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-import train_recognizer as tr
+from training import train_recognizer as tr
 from sentence_and_voice import build_sentence, speak
 
 
@@ -95,7 +95,7 @@ def selftest(net, bundle, n):
 # ------------------------------------------------------------ live
 class Tracker:
     def __init__(self):
-        import extract_landmarks as ex
+        from training import extract_landmarks as ex
         import mediapipe as mp
         self.ex, self.mp = ex, mp
         ex.ensure_models()
@@ -137,7 +137,7 @@ def track_frames(frames, fps):
     """Run MediaPipe on the recorded frames, in order, at full speed (same as the offline check)."""
     import cv2
     import mediapipe as mp
-    import extract_landmarks as ex
+    from training import extract_landmarks as ex
     hand, pose, _ = ex.make_landmarkers(use_face=False)
     L, R, P = [], [], []
     try:
@@ -161,7 +161,7 @@ def run_live(net, bundle, camera, mirror, collect=None):
     if collect:
         mirror = False                      # collect always saves the raw, unflipped camera picture
     else:
-        import extract_landmarks as ex
+        from training import extract_landmarks as ex
         ex.ensure_models()
     saved, t_start = 0, 0.0
     cap = cv2.VideoCapture(camera)
