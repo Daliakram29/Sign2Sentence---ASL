@@ -1,101 +1,129 @@
-# Sign2Sentence-ASL
+# Sign2Sentence — ASL Recognition
 
-**Recognizing American Sign Language signs and transforming them into English text and speech.**
+Sign2Sentence is a deep learning-based web application that recognizes American Sign Language (ASL) signs and converts them into English sentences and speech.
 
-Sign2Sentence-ASL is my Software Engineering graduation project. It explores how computer vision and deep learning can recognize **isolated American Sign Language (ASL) signs** from video and connect those predictions to English sentence generation and speech output.
+The project combines computer vision, deep learning and natural language processing to support communication between sign language users and non-signers.
 
-The project combines landmark extraction, temporal sign recognition, a sentence-generation pipeline, and a web interface for working with recorded signing videos.
+[🌐 Try the Live Demo](https://sign2sentence-asl-production.up.railway.app)
 
-## What Sign2Sentence does
+![Sign2Sentence Homepage](assets/homepage.png)
 
-- **Processes signing videos** through an upload or recording workflow.
-- **Extracts pose and hand landmarks** to represent the signer's movement across frames.
-- **Recognizes signs** from a selected vocabulary using a temporal deep learning model.
-- **Groups predicted signs** and uses them to produce readable English text.
-- **Generates speech output** from the resulting text.
+## Overview
 
-The current prototype focuses on a **150-sign vocabulary**. Recognition and sentence generation are separate stages: predicting an individual sign does not, by itself, establish that an entire ASL sentence has been translated correctly.
+The system uses MediaPipe to extract hand and upper-body landmarks from video frames. These landmarks are processed by a deep learning model to recognize individual signs based on their movements and positions.
 
-## How it works
+The application supports 150 ASL signs, allowing users to upload videos or record themselves signing directly through their camera.
 
-**Video input → Landmark extraction → Temporal sign recognition → Sign segmentation → English text → Speech output**
+## Features
 
-### 1. Landmark extraction
+- Live sign recognition during video recording
+- Video upload and translation
+- English sentence generation
+- Text-to-speech conversion
+- Synchronized video captions
+- Manual correction of recognized signs
+- Interactive practice mode
+- Downloadable captioned videos
 
-MediaPipe extracts body and hand landmarks from video frames. The extracted coordinates are normalized to reduce differences caused by a signer's position and scale, then organized into sequences that describe movement over time.
+## Application Preview
 
-### 2. Sign recognition
+### Practice Signs
 
-The recognizer is built in **PyTorch**, using convolutional layers to learn local movement patterns and a **bidirectional GRU** to model temporal information. The model predicts a sign label from the supported vocabulary.
+Users can explore a selection of 15 practice signs, view demonstration videos and check the recognition performance of each sign.
 
-### 3. Sentence and voice pipeline
+<img src="assets/practice-mode.png" alt="Practice Signs" width="350">
 
-The inference pipeline brings sign predictions together, identifies boundaries between signing segments, and produces an English sentence. A text-to-speech stage makes the sentence available as spoken output.
+### Camera Recording
 
-### 4. Web interface
+Users can record themselves signing directly through their camera. The interface provides positioning guidelines to help users keep their hands and upper body visible during recording.
 
-The browser interface provides workflows for uploading or recording video and interacting with the recognition pipeline. The practice panel offers 15 example signs. Users can correct predictions, replay captions with speech, and export the captioned clip.
+![Camera Recording](assets/camera-setup.png)
 
-## Dataset and evaluation
+### Live Recognition
 
-The isolated-sign recognizer was developed using a selected vocabulary of **150 signs** from the **ASL Citizen** dataset. The training workflow includes landmark extraction, preprocessing, model training, and held-out evaluation.
+Recognized signs appear progressively as the user signs. Users can choose to hear each recognized word individually or listen to the complete sentence after recording.
 
-**Reported isolated-sign test accuracy: 86.8% top-1 (1,763 of 2,030 test clips).** This is a classification result for individual signs on the project's held-out test set. It is **not** an end-to-end sentence translation accuracy score.
+![Live Recognition](assets/live-recognition.png)
 
-The source videos are not distributed in this repository. Reproducing the experiment requires the corresponding dataset access, vocabulary mapping, data split, preprocessing configuration, model dependencies, and training settings.
+### Translation Results
+
+The recognized signs are combined into an English sentence. Users can review the detected signs, correct individual predictions, listen to the generated speech and replay the video with synchronized captions.
+
+![Translation Results](assets/translation-results.png)
+
+## How It Works
+
+```mermaid
+flowchart TD
+    A[Video Input] --> B[MediaPipe Landmark Extraction]
+    B --> C[Feature Engineering and Normalization]
+    C --> D[Temporal Resampling]
+    D --> E[1D-CNN]
+    E --> F[Bidirectional GRU]
+    F --> G[Temporal Pooling]
+    G --> H[Sign Classification]
+    H --> I[English Sentence Generation]
+    I --> J[Text-to-Speech]
+```
+
+## Model Architecture
+
+The recognition model combines a one-dimensional Convolutional Neural Network (1D-CNN) with a Bidirectional Gated Recurrent Unit (BiGRU).
+
+The convolutional layers extract local movement patterns, while the BiGRU learns temporal relationships between video frames in both directions. Temporal pooling is then applied to produce a fixed-length representation for sign classification.
+
+The final recognition system uses an ensemble of five trained models to generate predictions.
+
+## Dataset
+
+The model was trained and evaluated using a selected subset of the [ASL Citizen](https://www.microsoft.com/en-us/research/project/asl-citizen/) dataset, which contains isolated American Sign Language signs performed by different signers under varying recording conditions.
+
+## Model Performance
+
+| Metric | Result |
+|---|---:|
+| Supported ASL signs | 150 |
+| Test videos | 2,030 |
+| Top-1 accuracy | 86.8% |
+| Average per-sign accuracy | 86.5% |
+| Ensemble size | 5 models |
+
+These results represent isolated sign recognition performance on the held-out test set. End-to-end sentence translation accuracy has not yet been formally evaluated.
 
 ## Technologies
 
-**Python · PyTorch · MediaPipe · NumPy · CNN · Bi-GRU · Computer Vision · HTML · CSS · JavaScript**
+| Category | Technologies |
+|---|---|
+| Programming Languages | Python, JavaScript |
+| Deep Learning | PyTorch |
+| Computer Vision | MediaPipe, OpenCV |
+| Data Processing | NumPy, Pandas |
+| Backend | FastAPI, WebSockets |
+| Frontend | HTML, CSS, JavaScript |
+| Deployment | Docker, Railway |
 
-## Run the web demo
+## Limitations
 
-Run these commands from the repository root in a Python virtual environment.
+- Recognition is currently limited to 150 ASL signs.
+- Users need to pause briefly between consecutive signs.
+- Visually similar signs may be misclassified.
+- Recognition performance depends on lighting, camera positioning and hand visibility.
+- Sentence generation currently supports simple grammatical structures.
+- Facial expressions and other non-manual features are not yet included in the recognition model.
 
-1. Install dependencies with `python -m pip install -r requirements_api.txt`.
-2. Download MediaPipe assets with `python -c "from training.extract_landmarks import ensure_models; ensure_models()"`.
-3. Place your trusted `recognizer_150_final.pt` checkpoint in the project root. The checkpoint and original videos are excluded from Git.
-4. On Windows, run `start_live.bat` with an English Windows speech voice installed. On Linux, install `espeak-ng` for audio and run `python -m uvicorn live_server:app --host 127.0.0.1 --port 8000`.
-5. Open [the local demo](http://127.0.0.1:8000/). Confirm the model loads, then sign one word at a time and lower your hands briefly between signs.
+## Future Improvements
 
-The live UI is in `web/script.js`. Use `live_server:app` for both recording and uploads. For HTTPS hosting, set `PUBLIC_ORIGIN` to the exact public origin including https:// and provision the model separately. Recording sends frames to the server. Feedback and corrections can write sign labels to a local log.
-
-## Project files
-
-The per-sign test results are in `word_accuracy.json`.
-
-| File or directory | Purpose |
-| --- | --- |
-| `training/extract_landmarks.py` | Extracts and prepares landmarks from signing videos. |
-| `training/train_v2.py` | Trains the sign-recognition model. |
-| `recognizer_net.py` | Defines model components used by the recognizer. |
-| `pipeline.py` | Connects recognition with the inference pipeline. |
-| `sentence_and_voice.py` | Handles English text and speech output. |
-| `api_server.py` | Provides backend endpoints for the web interface. |
-| `evaluation/eval_sentences.py`, `evaluation/eval_my_clips.py` | Supports evaluation on sentence sequences and recorded clips. |
-| `web/` | Browser interface. |
-| `vocabulary/vocab_150.csv` | Selected 150-sign vocabulary and label mapping. |
-
-## Current scope and next steps
-
-Sign2Sentence-ASL is an **experimental prototype**. The current recognition model works with a defined set of isolated signs, while segmenting longer signing sequences and constructing sentences remain active areas of development.
-
-The next areas of work are improving recognition across different signers and recording conditions, evaluating the complete inference pipeline, and making the segmentation and sentence output more reliable.
+- Expand the supported ASL vocabulary.
+- Implement continuous sign language recognition.
+- Incorporate facial expressions and non-manual features.
+- Improve sentence generation using context-aware language models.
+- Evaluate end-to-end translation performance.
+- Improve recognition across different signing environments.
 
 ## Author
 
-**Dalya Akram**  
+**Dalya Akram**
+
+Software Engineering 
+
 [GitHub](https://github.com/Daliakram29) · [Portfolio](https://daliakram29.github.io/dalia-akram.github.io/)
-
-## Railway deployment
-
-Keep all source edits on `main`. The private checkpoint stays outside Git.
-For GitHub deployments, configure a trusted, private HTTPS download in Railway's
-`MODEL_URL` variable and the verified file digest in `MODEL_SHA256`, or mount the
-trusted file at `MODEL_PATH`. Never commit credentials or a signed download URL.
-For a local Railway CLI build, the Dockerfile also accepts the original verified
-`recognizer_150_final.pt` in the build context. Only upload a clean deployment
-directory, since the checkpoint is ignored by Git.
-
-The readiness check at `/ready` requires all 150 labels before the deployment can
-receive traffic. The detailed model status is available at `/health`.
