@@ -37,7 +37,7 @@ Users can explore a selection of 15 practice signs, view demonstration videos an
 
 Users can record themselves signing directly through their camera. The interface provides positioning guidelines to help users keep their hands and upper body visible during recording.
 
-![Camera Recording](assets/camera-setup.jpg)
+![Camera Recording](assets/camera-setup.png)
 
 ### Live Recognition
 
