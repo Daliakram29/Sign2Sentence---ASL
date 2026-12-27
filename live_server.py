@@ -128,6 +128,10 @@ def record_voice(body: base.SpeakIn):
                 input=text.encode(), capture_output=True, check=True, timeout=25).stdout
             if not wav.startswith(b"RIFF") or len(wav) <= 44:
                 raise ValueError()
+            # stdout is a stream. Replace eSpeak's provisional sizes for browser playback.
+            if wav[36:40] == b"data":
+                wav = (wav[:4] + (len(wav)-8).to_bytes(4,"little") + wav[8:40]
+                       + (len(wav)-44).to_bytes(4,"little") + wav[44:])
             return Response(wav, media_type="audio/wav", headers={"Cache-Control":"no-store"})
         except (OSError, subprocess.SubprocessError, ValueError):
             raise HTTPException(503, "Install espeak-ng for server speech")
@@ -157,5 +161,13 @@ try {
         return Response(wav, media_type="audio/wav", headers={"Cache-Control":"no-store"})
     except (OSError,subprocess.SubprocessError,ValueError):
         raise HTTPException(503,"Local English speech unavailable")
+
+@app.get("/ready")
+def ready():
+    status = base.health()
+    if status.get("status") != "ok" or len(status.get("signs", [])) != 150:
+        raise HTTPException(503, "Waiting for the 150-sign checkpoint")
+    return {"status": "ready"}
+
 
 app.mount("/",base.app)

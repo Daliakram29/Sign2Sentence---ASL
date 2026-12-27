@@ -238,7 +238,7 @@ function updateControls() {
   ui.translate.hidden = mode === "record";
   ui.translate.disabled = mode !== "upload" || !clip || previewPending || translating;
   ui["translate-label"].textContent = translating ? "Translating…" : "Translate";
-  ui.preview.classList.toggle("mirrored", mode === "record" && Boolean(stream || clip)); // selfie view; display only
+  ui.preview.classList.toggle("mirrored", !uploadOutput && mode === "record" && Boolean(stream || clip)); // selfie view; display only
   ui["frame-guide"].hidden = !(stream && !recorder);       // framing help while the camera is on, before recording
   ui["camera-guide-btn"].hidden = mode !== "record";
   document.querySelector(".bottom-actions").hidden = !timeline;
@@ -425,8 +425,8 @@ function drawWords(f){
   ui.caption.classList.add("big");
   undoLive.disabled=clearLive.disabled=!f.items.length;
 }
-undoLive.onclick=()=>{if(feed){feed.items.pop();drawWords(feed);}};
-clearLive.onclick=()=>{if(feed){feed.items=[];drawWords(feed);}};
+undoLive.onclick=()=>{if(feed){feed.edited=true;feed.items.pop();drawWords(feed);}};
+clearLive.onclick=()=>{if(feed){feed.edited=true;feed.items=[];drawWords(feed);}};
 function dispose(f){
   if(!f)return;
   clearTimeout(f.timeout);clearTimeout(f.next);
@@ -438,7 +438,7 @@ function cancelFeed(){
 function lost(f){
   if(feed!==f)return;
   dispose(f);f.loading=false;f.failed=true;
-  liveNote.textContent="Live captions offline. Finish to keep the recording.";
+  liveNote.textContent="Live captions offline. Stop recording to translate the clip.";
   if(finalizing)complete(f);else updateControls();
 }
 function connectFeed(){
@@ -464,14 +464,15 @@ function connectFeed(){
       if(m.sign)f.keep=Date.now()+1300;
       if(m.done){complete(f);return;}
       if(finalizing){f.timeout=setTimeout(()=>lost(f),8000);return;}
-      f.next=setTimeout(()=>pump(f),Math.max(0,62-(performance.now()-f.sent)));
+      f.pending=Math.max(0, f.pending-1);
+      if(f.pending) f.timeout=setTimeout(()=>lost(f),15000);
     };
   }catch{lost(f);}
 }
 function beginFeed(capture){
   const f=feed;
   if(!f||f.failed)return;
-  f.capture=capture;f.start=performance.now();
+  f.pending=0;f.capture=capture;f.start=performance.now();
   f.canvas.width=Math.min(640,ui.preview.videoWidth);
   f.canvas.height=Math.round(f.canvas.width*ui.preview.videoHeight/ui.preview.videoWidth);
   pump(f);
@@ -479,6 +480,10 @@ function beginFeed(capture){
 function pump(f){
   if(feed!==f||f.failed||f.capture.state!=="recording")return;
   try{
+    // Keep several frames in flight while bounding the processing backlog.
+    if(f.pending>=8 || f.ws.bufferedAmount>500000){
+      f.next=setTimeout(()=>pump(f),35);return;
+    }
     f.sent=performance.now();
     f.canvas.getContext("2d").drawImage(ui.preview,0,0,f.canvas.width,f.canvas.height);
     f.canvas.toBlob(blob=>{
@@ -487,7 +492,8 @@ function pump(f){
       const stamp=new DataView(new ArrayBuffer(4));
       stamp.setUint32(0,Math.round(f.sent-f.start));
       f.ws.send(new Blob([stamp,blob]));
-      f.timeout=setTimeout(()=>lost(f),15000);
+      if (++f.pending===1) f.timeout=setTimeout(()=>lost(f),15000);
+      f.next=setTimeout(()=>pump(f),Math.max(0,67-(performance.now()-f.sent)));
     },"image/jpeg",.82);
   }catch{lost(f);}
 }
@@ -504,7 +510,7 @@ function finishFeed(blob){
   previewClip(blob,"Recorded video");
   if(poster)ui.preview.poster=poster;
   ui.preview.muted=true;
-  if(!f)return;
+  if(!f)return analyzeRecording();
   feed=f;finalizing=true;drawWords(f);updateControls();
   ui.status.textContent="Checking the last sign…";
   clearTimeout(f.next);clearTimeout(f.timeout);
@@ -512,10 +518,40 @@ function finishFeed(blob){
   f.timeout=setTimeout(()=>lost(f),8000);
   f.ws.send("finish");
 }
+async function analyzeRecording(){
+  const id=revision;
+  translating=true;
+  updateControls();
+  ui.status.textContent="Checking the full recording for signs…";
+  try {
+    if (!liveModel) await checkServer();
+    if(id!==revision) return;
+    const result=await translateClip(clip);
+    if(id!==revision) return;
+    applyResult(result);
+    ui.status.textContent="Translated from the full recording";
+    await finishSpeech(true);
+  } catch(error) {
+    if(id===revision){ui.status.textContent="Recording saved in preview";showError(error.message);}
+  } finally {
+    if(id===revision){translating=false;updateControls();}
+  }
+}
+async function finishSpeech(recovered){
+  const current=timeline;
+  const enabled=voiceMode.value!=="off";
+  ui["auto-speak"].checked=enabled && (recovered || voiceMode.value==="end");
+  showCaption(Infinity);
+  if(enabled) await prepareVoice(sentenceText);
+  if(current!==timeline)return;
+  if(ui["auto-speak"].checked)playVoice();
+  startRender();
+}
 function complete(f){
   if(f!==feed)return;
   cancelFeed();
   ui.status.textContent="Recorded video · click to replay";
+  if(!f.items.length && !f.edited)return analyzeRecording();
   if(!f.items.length){
     ui.status.textContent="Recording ready. No captions to display. Click the video to replay.";
     updateControls();return;
@@ -523,10 +559,7 @@ function complete(f){
   const sentence=phrase(f.items)+".";
   applyResult({details:f.items,signs:f.items.map(x=>x.sign),sentence});
   ui.note.textContent=(f.failed?"Partial live captions · ":"Live captions · ")+f.items.map(x=>x.sign+" "+Math.round(x.confidence*100)+"%").join(" · ");
-  ui["auto-speak"].checked=voiceMode.value==="end";
-  showCaption(Infinity);
-  if(voiceMode.value==="end")liveSpeech(sentence);
-  startRender();
+  finishSpeech(false);
 }
 
 function startRecording() {
@@ -602,7 +635,8 @@ async function prepareVoice(text) {
   voiceBlob = null;
   if (voiceUrl) URL.revokeObjectURL(voiceUrl);
   voiceUrl = "";
-  if (!liveModel || !text) return;
+  const current=timeline;
+  if (!text) return;
   try {
     const response = await fetch("/record-voice", {
       method: "POST",
@@ -610,7 +644,9 @@ async function prepareVoice(text) {
       body: JSON.stringify({ text }),
     });
     if (!response.ok) return;
-    voiceBlob = await response.blob();
+    const data = await response.blob();
+    if(current!==timeline) return;
+    voiceBlob = data;
     voiceUrl = URL.createObjectURL(voiceBlob);
   } catch { /* the browser's own voice is used instead */ }
 }
@@ -652,7 +688,10 @@ function playVoice() {
   });
   ui.speak.textContent = "Stop audio";
   audio.play().catch(() => {
-    ui.feedback.textContent = "The browser blocked automatic sound. Press “Play audio”.";
+    if(voiceAudio!==audio)return;
+    voiceAudio=null;
+    ui.status.textContent="Press Play audio to hear the sentence.";
+    if (window.speechSynthesis) liveSpeech(sentenceText);
     ui.speak.textContent = "Play audio";
   });
 }
@@ -672,8 +711,10 @@ ui.preview.addEventListener("playing", () => {
   if (replayFrame && utterance) window.speechSynthesis?.resume();
 });
 function attachMix() {
-  if (mode !== "upload" || !renderedBlob || uploadOutput) return;
+  if (!renderedBlob || uploadOutput) return;
+  ui.preview.classList.remove("mirrored");
   uploadOutput = URL.createObjectURL(renderedBlob);
+  ui.preview.removeAttribute("poster");
   ui.preview.src = uploadOutput;
   ui.preview.controls = true;
   ui.preview.muted = false;
@@ -760,6 +801,7 @@ function pickRecorderType() {
 let uploadOutput = "";
 function invalidateRender() {
   if (uploadOutput) {
+    ui.preview.controls = mode === "upload";
     URL.revokeObjectURL(uploadOutput);
     uploadOutput = "";
     if (previewUrl) ui.preview.src = previewUrl;
@@ -891,7 +933,7 @@ function startRender() {
     .then((blob) => {
       if (token !== renderToken || !blob) return null;
       renderedBlob = blob;
-      if (mode === "upload" && !replayFrame && ui.preview.paused && !utterance && !voiceAudio) attachMix();
+      if (!replayFrame && ui.preview.paused) attachMix();
       ui.feedback.textContent = "Your captioned video is ready. Save or Share it.";
       return blob;
     })
@@ -1014,7 +1056,7 @@ function showFinal() {
   if (mode === "upload") {
     ui.preview.pause();
     ui.preview.controls = false;
-    if (ui["auto-speak"].checked) startReplay(true);
+    if (ui["auto-speak"].checked) playVoice();
     return;
   }
   if (ui["auto-speak"].checked) playVoice();     // ... and is spoken right away
@@ -1198,7 +1240,7 @@ ui["share-copy"].addEventListener("click", async () => {
   ui["share-menu"].hidden = true;
 });
 ui.speak.addEventListener("click", () => {
-  if (mode==="upload" && (replayFrame || !ui.preview.paused)) { ui.preview.pause(); stopReplay(); playVoice(); return; }
+  if (replayFrame || !ui.preview.paused) { ui.preview.pause(); stopReplay(); playVoice(); return; }
   if (voiceAudio) { voiceAudio.pause(); voiceAudio = null; ui.speak.textContent = "Play audio"; return; }
   if (utterance) { speakWithBrowser(); return; }       // second press stops the browser voice
   playVoice();

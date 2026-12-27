@@ -86,3 +86,16 @@ The next areas of work are improving recognition across different signers and re
 
 **Dalya Akram**  
 [GitHub](https://github.com/Daliakram29) · [Portfolio](https://daliakram29.github.io/dalia-akram.github.io/)
+
+## Railway deployment
+
+Keep all source edits on `main`. The private checkpoint stays outside Git.
+For GitHub deployments, configure a trusted, private HTTPS download in Railway's
+`MODEL_URL` variable and the verified file digest in `MODEL_SHA256`, or mount the
+trusted file at `MODEL_PATH`. Never commit credentials or a signed download URL.
+For a local Railway CLI build, the Dockerfile also accepts the original verified
+`recognizer_150_final.pt` in the build context. Only upload a clean deployment
+directory, since the checkpoint is ignored by Git.
+
+The readiness check at `/ready` requires all 150 labels before the deployment can
+receive traffic. The detailed model status is available at `/health`.
