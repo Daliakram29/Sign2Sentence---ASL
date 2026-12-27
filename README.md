@@ -6,7 +6,7 @@ The project combines computer vision, deep learning and natural language process
 
 [🌐 Try the Live Demo](https://sign2sentence-asl-production.up.railway.app)
 
-![Sign2Sentence Homepage](assets/homepage.png)
+![Sign2Sentence Homepage](assets/homepage.jpg)
 
 ## Overview
 
@@ -31,25 +31,25 @@ The application supports 150 ASL signs, allowing users to upload videos or recor
 
 Users can explore a selection of 15 practice signs, view demonstration videos and check the recognition performance of each sign.
 
-<img src="assets/practice-mode.png" alt="Practice Signs" width="350">
+<img src="assets/practice-mode.jpg" alt="Practice Signs" width="350">
 
 ### Camera Recording
 
 Users can record themselves signing directly through their camera. The interface provides positioning guidelines to help users keep their hands and upper body visible during recording.
 
-![Camera Recording](assets/camera-setup.png)
+![Camera Recording](assets/camera-setup.jpg)
 
 ### Live Recognition
 
 Recognized signs appear progressively as the user signs. Users can choose to hear each recognized word individually or listen to the complete sentence after recording.
 
-![Live Recognition](assets/live-recognition.png)
+![Live Recognition](assets/live-recognition.jpg)
 
 ### Translation Results
 
 The recognized signs are combined into an English sentence. Users can review the detected signs, correct individual predictions, listen to the generated speech and replay the video with synchronized captions.
 
-![Translation Results](assets/translation-results.png)
+![Translation Results](assets/translation-results.jpg)
 
 ## How It Works
 
