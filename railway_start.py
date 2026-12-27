@@ -7,7 +7,26 @@ import tempfile
 
 def prepare_model():
     url = os.getenv("MODEL_URL")
-    path = Path(os.environ.setdefault("MODEL_PATH", "recognizer_150_final.pt"))
+    name = "recognizer_150_final.pt"
+    if not url and not os.getenv("MODEL_PATH") and Path("/data").is_dir():
+        target = Path("/data") / name
+        bundled = Path(name)
+        expected = "010094ea26d38e9f5a01c12c9f3211c40d6a3237dfa8c3e2aac321997b9493f3"
+        if not target.exists() and bundled.is_file():
+            import shutil
+            with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+                staged = Path(tmp) / name
+                shutil.copyfile(bundled, staged)
+                if hashlib.sha256(staged.read_bytes()).hexdigest() != expected:
+                    raise RuntimeError("Invalid bundled model")
+                staged.replace(target)
+            print("Saved verified model to /data", flush=True)
+        if target.is_file():
+            if hashlib.sha256(target.read_bytes()).hexdigest() != expected:
+                raise RuntimeError("Unexpected model in /data")
+            os.environ["MODEL_PATH"] = str(target)
+            print("Using verified model from /data", flush=True)
+    path = Path(os.environ.setdefault("MODEL_PATH", name))
     if not url:
         if not path.is_file():
             print("No checkpoint configured. UI only. Set MODEL_URL and MODEL_SHA256.")
