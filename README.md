@@ -6,7 +6,7 @@ The project combines computer vision, deep learning and natural language process
 
 [🌐 Try the Live Demo](https://sign2sentence-asl-production.up.railway.app)
 
-![Sign2Sentence Homepage](assets/homepage.jpg) 
+![Sign2Sentence Homepage](assets/homepage..jpg) 
 
 ## Overview
 
